@@ -6,18 +6,35 @@ from the Google Sheet.
 
 ## Embed (Divi "Code" module)
 
+Paste **`divi-snippet.html`** into a Divi Code module. It is one block for every page: a `<div>`, a short settings list
+(`window.MPPC_MAP_CONFIG`, one setting per line with a note on what it does and its values) and the script:
+
 ```html
-<div data-mppc-map data-token="pk.YOUR_PUBLIC_TOKEN" data-height="600px"></div>
+<div data-mppc-map></div>
+<script>
+window.MPPC_MAP_CONFIG = {
+  token: 'pk.YOUR_PUBLIC_TOKEN',
+  categories: '',                    // show ONLY these categories ('' = all)
+  hideCategories: 'Christmas Eve',   // never show these
+  view: 'campus',                    // 'campus' | 'points'
+  christmas: 'auto'                  // …see the snippet for the rest
+};
+</script>
 <script src="https://mppccommunications.github.io/mapbox/embed/mppc-map.min.js" defer></script>
 ```
 
-That is all; `divi-snippet.html` has a commented copy (everyday map, Christmas Eve points left out) and
-`divi-snippet-christmas.html` the Advent/Christmas page version (only the Christmas Eve points, no pills, fitted to them). Several maps on one page work (each `div[data-mppc-map]`).
-Page-wide defaults can also go in `window.MPPC_MAP_CONFIG = { christmas: 'on' }` before the script.
+* **Everyday map:** as shipped (`hideCategories: 'Christmas Eve'`, so those points stay on their own page).
+* **Advent / Christmas page:** the same block with `categories: 'Christmas Eve'`, `hideCategories: ''`,
+  `view: 'points'` (only those points, no category buttons, camera fitted to them).
+
+Settings not in the snippet keep their defaults (table below); add a line for any of them. Two maps on one page: the
+settings block applies to both, and a `data-` attribute on a map's `<div>` overrides it for that map
+(`<div data-mppc-map data-categories="Christmas Eve">`; camelCase names become dashed: `hideCategories` ->
+`data-hide-categories`).
 
 ## Settings
 
-Write them as `data-` attributes (camelCase names become dashed: `poisUrl` -> `data-pois-url`).
+In the snippet's settings block, or as `data-` attributes on the map's `<div>` (`poisUrl` -> `data-pois-url`).
 
 | Setting | Default | Values |
 |---|---|---|
@@ -109,7 +126,7 @@ What a visitor downloads (gzipped, as GitHub Pages serves it):
    (GLBs gzipped, CORS open).
 2. In the Mapbox account: use the church's public token and restrict it to the church's sites (and the GitHub Pages
    host if a test page lives there).
-3. Paste `divi-snippet.html` into a Divi Code module on a staging page, check, then publish.
+3. Paste `divi-snippet.html` (with the church's token) into a Divi Code module on a staging page, check, then publish.
 4. Remove the old embed code (Mapbox 3.11 + PapaParse + `mppc-micro2.glb`) from that page.
 
 Not checked here: the church's Studio style with the church's token (the dev token cannot read it; local testing used

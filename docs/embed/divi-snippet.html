@@ -1,13 +1,34 @@
-<!-- MPPC campus map: paste into a Divi "Code" module. Nothing else is needed on the page.
-     Replace pk.YOUR_PUBLIC_TOKEN with the church's Mapbox public token (URL-restricted to the church's sites).
-     data-hide-categories keeps the Christmas Eve points (they have their own page) off the everyday map.
-     Every data- setting is optional; delete the ones you don't need. See README.md for the full list. -->
-<div data-mppc-map
-     data-token="pk.YOUR_PUBLIC_TOKEN"
-     data-height="600px"
-     data-lighting="auto"
-     data-christmas="auto"
-     data-weather="auto"
-     data-pois="on"
-     data-hide-categories="Christmas Eve"></div>
+<!-- ===================================================================================================
+     MPPC campus map. Paste this whole block into a Divi "Code" module; nothing else is needed on the page.
+     Use the same block on every page and change only the settings below (e.g. the Christmas page: see
+     "Points from the Google Sheet"). Lines starting with // are notes and can stay.
+     =================================================================================================== -->
+<div data-mppc-map></div>
+<script>
+window.MPPC_MAP_CONFIG = {
+  token: 'pk.YOUR_PUBLIC_TOKEN',     // the church's Mapbox public token (required)
+  height: '600px',                   // height of the map on the page
+
+  // ---- Points from the Google Sheet --------------------------------------------------------------
+  pois: 'on',                        // 'on' | 'off'
+  categories: '',                    // show ONLY these categories, separated by commas ('' = all)
+                                     //   Christmas page: categories: 'Christmas Eve'
+  hideCategories: 'Christmas Eve',   // never show these categories, separated by commas ('' = none)
+                                     //   Christmas page: hideCategories: ''
+  legend: 'auto',                    // category buttons to show/hide points: 'auto' (when 2+ categories) | 'on' | 'off'
+  view: 'campus',                    // start view: 'campus' | 'points' (zoom to fit the points shown)
+                                     //   Christmas page: view: 'points' (brings in the parking across Providence Rd)
+
+  // ---- Season, light and weather -----------------------------------------------------------------
+  christmas: 'auto',                 // wreaths + lit tree: 'auto' (Advent to Jan 6) | 'on' | 'off'
+  weather: 'auto',                   // 'auto' (snow in Christmas mode) | 'snow' | 'rain' | 'none' | 'live' (Charlotte now)
+  lighting: 'auto',                  // 'auto' (follows the sun) | 'dawn' | 'day' | 'dusk' | 'night'
+
+  // ---- Usually leave these -----------------------------------------------------------------------
+  quality: 'auto',                   // 'auto' (from the device) | 'high' | 'medium' | 'low'
+  lazy: 'auto',                      // when to load: 'auto' | 'visible' (scrolled near) | 'click' | 'off' (at once)
+  labels: 'off'                      // Mapbox's own street/place labels: 'on' | 'off'
+};
+</script>
 <script src="https://mppccommunications.github.io/mapbox/embed/mppc-map.min.js" defer></script>
+<!-- More settings (camera, buildings, terrain, pin colour…) are listed in README.md. -->
