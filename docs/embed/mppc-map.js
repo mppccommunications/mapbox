@@ -1,0 +1,406 @@
+/*! MPPC campus map embed (Myers Park Presbyterian Church). No dependencies; loads Mapbox GL JS on demand.
+ *
+ * <div data-mppc-map data-token="pk...." data-height="600px"></div>
+ * <script src="https://<host>/embed/mppc-map.min.js" defer></script>
+ *
+ * Every option can be set as a data- attribute on the container (data-christmas="on"), or for all maps on the page in
+ * window.MPPC_MAP_CONFIG = { christmas: 'on' } before this script. See README.md for the full list.
+ */
+(function () {
+  'use strict';
+  if (window.MPPCMap) return;                                   // loaded twice: keep the first
+
+  var SCRIPT = document.currentScript;
+  var BASE = SCRIPT && SCRIPT.src ? SCRIPT.src.replace(/[^/]*(\?.*)?$/, '') : '';
+  var GL = '3.36.0';
+  var CHARLOTTE = { lat: 35.1936, lng: -80.8266 };
+
+  var DEFAULTS = {
+    token: '',
+    style: 'mapbox://styles/myersparkpres/cm9d35oki00c501r3b1xtblbs',
+    theme: 'faded',                // Mapbox Standard theme: faded | default | monochrome ('' leaves the style's own)
+    assets: BASE + 'assets/',
+    height: '600px',
+    center: [-80.82652, 35.19338], zoom: 'auto', pitch: 58, bearing: -32,  // looking up the lawn at the Sanctuary front;
+                                  // zoom auto = the campus fills the frame at any width (18.1 at 1080 px, ~16.6 on a phone)
+    minZoom: 15, maxZoom: 20.5,
+    bounds: [[-80.8345, 35.1875], [-80.8185, 35.1995]],   // how far visitors can pan ('' = anywhere)
+    lighting: 'auto',              // auto (follows the sun in Charlotte, live) | dawn | day | dusk | night
+    christmas: 'auto',             // auto (first Sunday of Advent to Epiphany) | on | off
+    weather: 'auto',               // auto (snow in Christmas mode) | live (Charlotte now, Open-Meteo) | snow | rain | none
+    pois: 'on',                    // the Google Sheet points: on | off
+    poisUrl: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ03YDwpU889MGqcFP-YsYnQ3qqiPHa9rgR2yfecWSPAzh1-3BCis4k4Oec_1gDOoq1ESShN5MMcpUE/pub?output=csv',
+    buildings: 'main,outreach,cornerstone',
+    cedar: 'on',                   // the columbarium's Deodar Cedar
+    labels: 'off',                 // Mapbox's own place / POI labels: on | off
+    objects3d: 'auto',             // Mapbox's own 3D buildings and trees: auto (off for 'low' quality) | on | off
+    terrain: 'auto',               // auto (on for 'high' quality) | on | off
+    shadows: 'auto',               // auto (off for 'low' quality) | on | off
+    quality: 'auto',               // auto | high | medium | low
+    gestures: 'auto',              // auto (cooperative: two fingers / Ctrl+scroll, so the page still scrolls) | full
+    lazy: 'auto',                  // auto (click-to-load on slow or data-saver connections, else when scrolled near) | visible | click | off
+    poster: BASE + 'assets/poster.webp',  // shown until the map is ready ('' = plain placeholder)
+    navigation: 'on', fullscreen: 'on',
+    pinColor: '#B0425B',
+    title: 'Myers Park Presbyterian Church campus map',
+    debug: 'off'
+  };
+
+  // ---------------------------------------------------------------- helpers
+  var onOff = function (v) { return v === true || v === 'on' || v === 'true' || v === '1' || v === 'yes'; };
+  var log = function () { };
+  function parseValue(k, v) {
+    if (typeof v !== 'string') return v;
+    if (k === 'center') return v.split(',').map(Number);
+    if (k === 'bounds') { if (!v) return null; var b = v.split(',').map(Number); return [[b[0], b[1]], [b[2], b[3]]]; }
+    if (/^(zoom|pitch|bearing|minZoom|maxZoom)$/.test(k)) return v === 'auto' ? v : Number(v);
+    return v.trim();
+  }
+  function configFor(el) {
+    var c = {}, k, g = window.MPPC_MAP_CONFIG || {};
+    for (k in DEFAULTS) c[k] = DEFAULTS[k];
+    for (k in g) c[k] = parseValue(k, g[k]);
+    for (k in el.dataset) if (k !== 'mppcMap') c[k] = parseValue(k, el.dataset[k]);
+    return c;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) { return '&#' + ch.charCodeAt(0) + ';'; }); }
+  function css() {
+    if (document.getElementById('mppcm-css')) return;
+    var s = document.createElement('style'); s.id = 'mppcm-css';
+    s.textContent =
+      '.mppcm{position:relative;overflow:hidden;background:#e8edf1;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
+      '.mppcm .mapboxgl-map{position:absolute;inset:0}' +
+      '.mppcm-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transition:opacity .4s;z-index:2}' +
+      '.mppcm-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}' +
+      '.mppcm-ph button,.mppcm-ph span{position:relative;font-family:inherit;font-weight:600;font-size:15px;line-height:1.2;padding:12px 18px;border-radius:24px;border:0;' +
+      'background:rgba(255,255,255,.92);color:#223;box-shadow:0 1px 4px rgba(0,0,0,.25)}' +
+      '.mppcm-ph button{cursor:pointer;min-height:44px}.mppcm-ph button:focus-visible{outline:3px solid #B0425B}' +
+      '.mppcm-gone{opacity:0;pointer-events:none}' +
+      '.mppcm-pin{display:flex;flex-direction:column;align-items:center;background:none;border:0;padding:0;cursor:pointer;font:inherit}' +
+      '.mppcm-pin b{background:rgba(255,255,255,.94);color:#222;padding:4px 9px;border-radius:12px;font-size:12px;font-weight:600;' +
+      'white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);max-width:220px;overflow:hidden;text-overflow:ellipsis}' +
+      '.mppcm-pin i{width:2px;display:block}.mppcm-pin u{width:9px;height:9px;border-radius:50%;display:block;margin-top:-1px}' +
+      '.mppcm-pin:focus-visible b{outline:2px solid #222}' +
+      '.mppcm-pop h3{margin:0 0 4px;font-size:15px}.mppcm-pop p{margin:0;white-space:pre-line}.mppcm-pop a{font-weight:600}' +
+      '.mppcm-err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:3;background:#eef1f4}';
+    document.head.appendChild(s);
+  }
+
+  var glPromise = null;
+  function loadGL() {
+    if (window.mapboxgl) return Promise.resolve(window.mapboxgl);
+    if (glPromise) return glPromise;
+    var add = function (tag, attrs) {
+      return new Promise(function (resolve, reject) {
+        var e = document.createElement(tag), k; for (k in attrs) e[k] = attrs[k];
+        e.onload = resolve; e.onerror = function () { reject(new Error('Mapbox GL JS did not load')); };
+        document.head.appendChild(e);
+      });
+    };
+    var root = 'https://api.mapbox.com/mapbox-gl-js/v' + GL + '/mapbox-gl.';
+    glPromise = Promise.all([add('link', { rel: 'stylesheet', href: root + 'css' }), add('script', { src: root + 'js', async: true })])
+      .then(function () { return window.mapboxgl; }, function (e) { glPromise = null; throw e; });
+    return glPromise;
+  }
+  function preconnect() {
+    ['https://api.mapbox.com'].forEach(function (h) {
+      if (document.querySelector('link[rel=preconnect][href="' + h + '"]')) return;
+      var l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; l.crossOrigin = ''; document.head.appendChild(l);
+    });
+  }
+  function cached(key, maxAgeMs, fetcher) {               // sessionStorage cache: page-to-page navigation reuses data
+    try { var c = JSON.parse(sessionStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < maxAgeMs) return Promise.resolve(c.v); } catch (e) { }
+    return fetcher().then(function (v) { try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), v: v })); } catch (e) { } return v; });
+  }
+
+  // ---------------------------------------------------------------- sun, season, quality
+  function sunPosition(date) {                            // NOAA approximation: altitude / azimuth in degrees
+    var rad = Math.PI / 180, n = date.getTime() / 86400000 + 2440587.5 - 2451545.0;
+    var L = (280.46 + 0.9856474 * n) % 360, g = ((357.528 + 0.9856003 * n) % 360) * rad;
+    var lam = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad, eps = (23.439 - 0.0000004 * n) * rad;
+    var ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)), dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+    var H = ((18.697374558 + 24.06570982441908 * n) % 24 * 15 + CHARLOTTE.lng) * rad - ra, phi = CHARLOTTE.lat * rad;
+    var alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+    var az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(H));
+    return { alt: alt / rad, az: ((az / rad) + 360) % 360 };
+  }
+  function presetNow() { var s = sunPosition(new Date()); return s.alt < -6 ? 'night' : s.alt < 6 ? (s.az < 180 ? 'dawn' : 'dusk') : 'day'; }
+  function inChristmasSeason(d) {                          // first Sunday of Advent (Nov 27 - Dec 3) to Epiphany (Jan 6)
+    var m = d.getMonth(); if (m === 0) return d.getDate() <= 6; if (m < 10) return false;
+    var nov27 = new Date(d.getFullYear(), 10, 27);
+    return d >= new Date(d.getFullYear(), 10, 27 + ((7 - nov27.getDay()) % 7));
+  }
+  function detectQuality() {
+    var n = navigator, conn = n.connection || {}, coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    if (conn.saveData || /(^|-)2g|3g/.test(conn.effectiveType || '')) return 'low';
+    if ((n.deviceMemory && n.deviceMemory <= 2) || (n.hardwareConcurrency && n.hardwareConcurrency <= 2)) return 'low';
+    if (coarse || (n.deviceMemory && n.deviceMemory <= 4)) return 'medium';
+    return 'high';
+  }
+  var reducedMotion = function () { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; };
+
+  // ---------------------------------------------------------------- the Google Sheet points
+  function parseCSV(text) {
+    var rows = [], row = [], f = '', q = false, i, ch;
+    for (i = 0; i < text.length; i++) {
+      ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(f); f = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += ch;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    var head = (rows.shift() || []).map(function (h) { return h.trim().toLowerCase(); });
+    return rows.filter(function (r) { return r.some(function (v) { return v.trim(); }); }).map(function (r) {
+      var o = {}; head.forEach(function (h, k) { o[h] = (r[k] || '').trim(); }); return o;
+    });
+  }
+  function pick(o, names) { for (var i = 0; i < names.length; i++) if (o[names[i]]) return o[names[i]]; return ''; }
+  function addPois(inst, rows) {
+    var mapboxgl = window.mapboxgl, c = inst.cfg;
+    rows.forEach(function (r) {
+      var lng = parseFloat(pick(r, ['longitude', 'lng', 'lon'])), lat = parseFloat(pick(r, ['latitude', 'lat']));
+      if (isNaN(lng) || isNaN(lat) || /^(no|hide|hidden|false|0)$/i.test(pick(r, ['show', 'visible']))) return;
+      var title = pick(r, ['title', 'name']), desc = pick(r, ['description', 'desc']), link = pick(r, ['link', 'url']);
+      var floor = parseInt(pick(r, ['floor', 'level']), 10) || 0, color = pick(r, ['color', 'colour']) || c.pinColor;
+      if (!/^#[0-9a-f]{3,8}$/i.test(color)) color = c.pinColor;
+      var el = document.createElement('button');
+      el.type = 'button'; el.className = 'mppcm-pin'; el.setAttribute('aria-label', title || 'Map point');
+      el.innerHTML = '<b>' + esc(title) + '</b><i style="height:' + (12 + floor * 18) + 'px;background:' + color + '"></i><u style="background:' + color + '"></u>';
+      var html = '<div class="mppcm-pop"><h3>' + esc(title) + '</h3>' + (desc ? '<p>' + esc(desc) + '</p>' : '') +
+        (/^https?:\/\//i.test(link) ? '<p><a href="' + esc(link) + '" target="_blank" rel="noopener">More information</a></p>' : '') + '</div>';
+      var popup = new mapboxgl.Popup({ offset: 40 + floor * 18, maxWidth: '280px', focusAfterOpen: true }).setHTML(html);
+      inst.markers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(inst.map));
+    });
+  }
+
+  // ---------------------------------------------------------------- weather
+  function liveWeather() {                                  // Open-Meteo, no key; Charlotte's fixed coordinates only
+    return cached('mppcm-wx', 30 * 60000, function () {
+      return fetch('https://api.open-meteo.com/v1/forecast?latitude=35.19&longitude=-80.83&current=weather_code')
+        .then(function (r) { return r.json(); }).then(function (j) {
+          var w = j.current && j.current.weather_code;
+          return (w >= 71 && w <= 77) || w === 85 || w === 86 ? 'snow' : (w >= 51 && w <= 67) || (w >= 80 && w <= 82) || w >= 95 ? 'rain' : 'none';
+        });
+    }).catch(function () { return 'none'; });
+  }
+  var SNOW = { density: ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.85], intensity: 1, color: '#ffffff', opacity: 1,
+    'center-thinning': 0.3, direction: [0, 50], 'flake-size': 0.71, vignette: 0.3, 'vignette-color': '#ffffff' };
+  var RAIN = { density: ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.5], intensity: 1, color: '#a8adbc', opacity: 0.7,
+    vignette: ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.6], 'vignette-color': '#464646', direction: [0, 80],
+    'droplet-size': [2.6, 18.2], 'distortion-strength': 0.7, 'center-thinning': 0 };
+
+  // ---------------------------------------------------------------- one map
+  function Instance(el, cfg) {
+    this.el = el; this.cfg = cfg; this.markers = []; this.visible = true; this.started = false;
+    if (onOff(cfg.debug)) log = function () { console.log.apply(console, ['[mppc-map]'].concat([].slice.call(arguments))); };
+    this.q = cfg.quality === 'auto' ? detectQuality() : cfg.quality;
+    el.classList.add('mppcm');
+    if (el.dataset.height || !el.offsetHeight) el.style.height = cfg.height;     // reserve the space: no layout shift
+    el.setAttribute('role', 'region'); el.setAttribute('aria-label', cfg.title);
+    this.placeholder();
+    var lazy = cfg.lazy === 'auto' ? (this.q === 'low' ? 'click' : 'visible') : cfg.lazy, self = this;
+    this.ph.querySelector('button').addEventListener('click', function () { self.start(); });
+    if (lazy === 'click') { /* wait for the click */ }
+    else if (lazy === 'visible' && 'IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); self.start(); } }, { rootMargin: '300px' });
+      io.observe(el);
+    } else this.start();
+  }
+  Instance.prototype.placeholder = function () {
+    var c = this.cfg, ph = document.createElement('div');
+    ph.className = 'mppcm-ph';
+    ph.innerHTML = (c.poster ? '<img alt="" loading="lazy" decoding="async" src="' + esc(c.poster) + '">' : '') +
+      '<button type="button">Load the interactive campus map</button>';
+    this.el.appendChild(ph); this.ph = ph;
+  };
+  Instance.prototype.fail = function (text) {
+    var d = document.createElement('div'); d.className = 'mppcm-err';
+    d.innerHTML = '<p>' + esc(text) + '<br><a href="https://www.google.com/maps/search/?api=1&query=Myers+Park+Presbyterian+Church+Charlotte" target="_blank" rel="noopener">Open in Google Maps</a></p>';
+    this.el.appendChild(d); if (this.ph) this.ph.classList.add('mppcm-gone');
+  };
+  Instance.prototype.start = function () {
+    if (this.started) return; this.started = true;
+    var self = this, c = this.cfg, b = this.ph.querySelector('button');
+    if (!c.token) return this.fail('The map is missing its Mapbox access token.');
+    b.outerHTML = '<span>Loading the campus map…</span>';
+    preconnect();
+    var man = fetch(c.assets + 'manifest.json').then(function (r) { if (!r.ok) throw new Error('manifest ' + r.status); return r.json(); });
+    var pois = onOff(c.pois) && c.poisUrl ? cached('mppcm-pois:' + c.poisUrl, 5 * 60000, function () {
+      return fetch(c.poisUrl).then(function (r) { return r.text(); }).then(parseCSV);
+    }).catch(function (e) { log('points', e); return []; }) : Promise.resolve([]);
+    Promise.all([loadGL(), man]).then(function (res) { self.init(res[0], res[1], pois); })
+      .catch(function (e) { log(e); self.fail('The campus map could not load (' + e.message + ').'); });
+  };
+  Instance.prototype.init = function (mapboxgl, man, pois) {
+    var self = this, c = this.cfg, q = this.q, el = this.el;
+    this.man = man;
+    mapboxgl.accessToken = c.token;
+    var dpr = window.devicePixelRatio || 1;
+    this.terrainOn = c.terrain === 'auto' ? q === 'high' : onOff(c.terrain);
+    this.shadows = c.shadows === 'auto' ? q !== 'low' : onOff(c.shadows);
+    var coop = c.gestures === 'auto' || c.gestures === 'cooperative';
+    var holder = document.createElement('div'); el.insertBefore(holder, this.ph);
+    try {
+      this.map = new mapboxgl.Map({
+        container: holder, style: c.style, center: c.center,
+        pitch: el.clientHeight > el.clientWidth && c.pitch > 50 ? 50 : c.pitch,   // portrait phones: flatter, campus stays centred
+        zoom: c.zoom === 'auto' ? 18.1 + 0.85 * Math.log2(Math.max(300, Math.min(1800, el.clientWidth || 1080)) / 1080) : c.zoom, bearing: c.bearing,
+        minZoom: c.minZoom, maxZoom: c.maxZoom, maxBounds: c.bounds || undefined,
+        antialias: q === 'high' && dpr < 1.5,                 // MSAA only where it shows: low-DPI desktop screens
+        pixelRatio: Math.min(dpr, q === 'low' ? 1.25 : 2),    // phones at 3x render 2x: ~45 % fewer pixels
+        cooperativeGestures: coop, respectPrefersReducedMotion: true,
+        performanceMetricsCollection: false, attributionControl: true,
+        config: { basemap: this.basemapConfig(this.preset()) }
+      });
+    } catch (e) { return this.fail('Your browser cannot show the 3D map (WebGL is unavailable).'); }
+    var map = this.map;
+    el.mppcMap = this.api();
+    if (onOff(c.navigation)) map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'top-right');
+    if (onOff(c.fullscreen)) map.addControl(new mapboxgl.FullscreenControl({ container: el }), 'top-right');
+    map.on('error', function (e) {
+      var m = e && e.error && e.error.message; log('map error', m);
+      if (!self.styled) self.fail('The campus map could not load' + (e.error && e.error.status ? ' (Mapbox ' + e.error.status + ')' : '') + '.');
+    });
+    map.on('style.load', function () { self.onStyle(pois); });
+    map.once('load', function () { self.ph.classList.add('mppcm-gone'); });   // not 'idle': falling snow never idles
+    // Divi tabs/toggles and responsive columns change the size without a window resize
+    if ('ResizeObserver' in window) new ResizeObserver(function () { map.resize(); }).observe(el);
+    // pause the animated weather and the clock while the map is off-screen or the tab is hidden
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { self.visible = es[0].isIntersecting; self.tick(); }).observe(el);
+    document.addEventListener('visibilitychange', function () { self.tick(); });
+    this.timer = setInterval(function () { self.tick(); }, 60000);
+  };
+  Instance.prototype.basemapConfig = function (preset) {
+    var c = this.cfg, o = { lightPreset: preset, showPlaceLabels: onOff(c.labels), showPointOfInterestLabels: onOff(c.labels),
+      showTransitLabels: onOff(c.labels), show3dObjects: c.objects3d === 'auto' ? this.q !== 'low' : onOff(c.objects3d) };
+    if (c.theme) o.theme = c.theme;
+    return o;
+  };
+  Instance.prototype.preset = function () { return this.cfg.lighting === 'auto' ? presetNow() : this.cfg.lighting; };
+  Instance.prototype.variant = function () { return { day: 'day', dawn: 'dusk', dusk: 'dusk', night: 'night' }[this.preset()] || 'day'; };
+  Instance.prototype.christmasOn = function () { var x = this.cfg.christmas; return x === 'auto' ? inChristmasSeason(new Date()) : onOff(x); };
+  Instance.prototype.models = function () {
+    var c = this.cfg, list = String(c.buildings).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (onOff(c.cedar)) list.push('cedar');
+    if (this.christmasOn()) list.push('xmas', 'xtree');
+    return list.filter(function (n) { return this.man.models[n]; }, this);
+  };
+  Instance.prototype.uri = function (name) {
+    return this.cfg.assets + name + (this.terrainOn ? '-terrain' : '') + '-' + this.variant() + '.glb?v=' + this.man.version;
+  };
+  Instance.prototype.onStyle = function (pois) {
+    var self = this, map = this.map, c = this.cfg, man = this.man;
+    this.styled = true;
+    // Studio styles import Standard under their own id: find it, so lighting and labels reach the basemap
+    var imp = (map.getStyle().imports || [])[0];
+    this.basemap = imp ? imp.id : 'basemap';
+    if (this.basemap !== 'basemap') this.applyBasemap(true);
+    var shown = this.models(), cedar = onOff(c.cedar);
+    var clip = { type: 'FeatureCollection', features: man.clip.features.filter(function (f) {
+      var m = f.properties.model; return m === 'cedar-b' ? cedar : shown.indexOf(m) >= 0; }) };
+    map.addSource('mppcm-clip', { type: 'geojson', data: clip });
+    map.addLayer({ id: 'mppcm-clip', type: 'clip', source: 'mppcm-clip',
+      layout: { 'clip-layer-types': ['model', 'symbol'], 'clip-layer-scope': [this.basemap] } });
+    var paint = { 'model-emissive-strength': 0, 'model-cast-shadows': this.shadows, 'model-receive-shadows': this.shadows };
+    Object.keys(man.models).forEach(function (n) {
+      map.addSource('mppcm-' + n, { type: 'model', models: {} });
+      map.addLayer({ id: 'mppcm-' + n, type: 'model', source: 'mppcm-' + n, slot: 'middle', paint: paint });
+    });
+    this.refresh();
+    this.applyTerrain();
+    pois.then(function (rows) { addPois(self, rows); });
+    this.applyWeather();
+  };
+  Instance.prototype.refresh = function () {
+    var self = this, map = this.map, shown = this.models();
+    this.shownVariant = this.variant(); this.shownModels = shown.join();
+    Object.keys(this.man.models).forEach(function (n) {
+      var src = map.getSource('mppcm-' + n); if (!src) return;
+      var on = shown.indexOf(n) >= 0, m = self.man.models[n], o = {};
+      if (on) o[n] = { uri: self.uri(n), position: m.anchor, orientation: [0, 0, 0] };
+      src.setModels(o);
+    });
+  };
+  Instance.prototype.applyTerrain = function () {
+    var map = this.map, self = this;
+    if (this.terrainOn) {
+      if (!map.getSource('mapbox-dem')) map.addSource('mapbox-dem', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 });
+      map.setTerrain({ source: 'mapbox-dem', exaggeration: 1 });
+    } else map.setTerrain(null);
+    // Mapbox seats a model on the LOWEST ground under it; instead raise each to the terrain height at its own anchor
+    var place = function () {
+      var pending = false;
+      Object.keys(self.man.models).forEach(function (n) {
+        var id = 'mppcm-' + n, m = self.man.models[n]; if (!map.getLayer(id)) return;
+        if (!self.terrainOn) { map.setPaintProperty(id, 'model-elevation-reference', 'ground'); map.setPaintProperty(id, 'model-translation', [0, 0, 0]); return; }
+        var z = map.queryTerrainElevation(m.anchor, { exaggerated: false });
+        if (z == null) { pending = true; return; }
+        map.setPaintProperty(id, 'model-elevation-reference', 'sea');
+        map.setPaintProperty(id, 'model-translation', [0, 0, z - m.yAnchor]);
+      });
+      if (pending) map.once('idle', place);
+    };
+    place();
+  };
+  Instance.prototype.applyBasemap = function (all) {
+    var map = this.map, cfg = this.basemapConfig(this.preset()), k;
+    if (!all && cfg.lightPreset === this.shownPreset) return;
+    this.shownPreset = cfg.lightPreset;
+    try {
+      if (all) for (k in cfg) map.setConfigProperty(this.basemap, k, cfg[k]);
+      else map.setConfigProperty(this.basemap, 'lightPreset', cfg.lightPreset);
+    } catch (e) { log('basemap config', e.message); }
+  };
+  Instance.prototype.weatherKind = function () {
+    var w = this.cfg.weather;
+    if (reducedMotion() || this.q === 'low' && w === 'auto') return Promise.resolve('none');
+    if (w === 'auto') return Promise.resolve(this.christmasOn() ? 'snow' : 'none');
+    if (w === 'live') return liveWeather();
+    return Promise.resolve(w === 'snow' || w === 'rain' ? w : 'none');
+  };
+  Instance.prototype.applyWeather = function () {
+    var map = this.map, self = this;
+    if (!map || typeof map.setSnow !== 'function') return;
+    this.weatherKind().then(function (kind) {
+      var run = self.visible && !document.hidden;           // the effect redraws every frame: only while seen
+      map.setSnow(run && kind === 'snow' ? SNOW : null);
+      map.setRain(run && kind === 'rain' ? RAIN : null);
+    });
+  };
+  Instance.prototype.tick = function () {
+    if (!this.map || !this.styled) return;
+    if (this.visible && !document.hidden) {
+      this.applyBasemap(false);
+      if (this.variant() !== this.shownVariant || this.models().join() !== this.shownModels) this.refresh();
+    }
+    this.applyWeather();
+  };
+  Instance.prototype.set = function (key, value) {
+    this.cfg[key] = parseValue(key, value);
+    if (!this.map || !this.styled) return;
+    if (key === 'terrain') { this.terrainOn = onOff(value); this.refresh(); this.applyTerrain(); }
+    else if (key === 'labels' || key === 'theme' || key === 'objects3d') this.applyBasemap(true);
+    else if (key === 'pois' || key === 'poisUrl') {
+      var self = this; this.markers.forEach(function (m) { m.remove(); }); this.markers = [];
+      if (onOff(this.cfg.pois)) fetch(this.cfg.poisUrl).then(function (r) { return r.text(); }).then(parseCSV).then(function (rows) { addPois(self, rows); });
+    }
+    else { this.shownModels = null; this.shownPreset = null; this.tick(); }
+  };
+  Instance.prototype.api = function () {
+    var self = this;
+    return { get map() { return self.map; }, config: this.cfg, quality: this.q, set: function (k, v) { self.set(k, v); } };
+  };
+
+  // ---------------------------------------------------------------- start-up
+  var instances = [];
+  function init(el, extra) {
+    if (el.__mppcm) return el.__mppcm; css();
+    var cfg = configFor(el), k; for (k in (extra || {})) cfg[k] = parseValue(k, extra[k]);
+    var inst = new Instance(el, cfg); el.__mppcm = inst; instances.push(inst); return inst;
+  }
+  function scan() { [].forEach.call(document.querySelectorAll('[data-mppc-map], #mppc-map'), function (el) { init(el); }); }
+  window.MPPCMap = { init: init, instances: instances, version: '1.0.0' };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan); else scan();
+})();
