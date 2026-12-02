@@ -329,7 +329,11 @@
       if (!map.getSource('mapbox-dem')) map.addSource('mapbox-dem', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 });
       map.setTerrain({ source: 'mapbox-dem', exaggeration: 1 });
     } else map.setTerrain(null);
-    // Mapbox seats a model on the LOWEST ground under it; instead raise each to the terrain height at its own anchor
+    // Mapbox seats a model on the LOWEST ground under it; instead raise each to the terrain height at its own anchor.
+    // The terrain tiles arrive after setTerrain: retry until they answer (not on 'idle': falling snow never idles), then
+    // once more a few seconds later when the sharper tiles are in.
+    var tries = 0;
+    clearTimeout(this.placeTimer);
     var place = function () {
       var pending = false;
       Object.keys(self.man.models).forEach(function (n) {
@@ -340,7 +344,8 @@
         map.setPaintProperty(id, 'model-elevation-reference', 'sea');
         map.setPaintProperty(id, 'model-translation', [0, 0, z - m.yAnchor]);
       });
-      if (pending) map.once('idle', place);
+      if (pending && tries++ < 60) self.placeTimer = setTimeout(place, 250);
+      else if (!pending && tries < 100 && self.terrainOn) { tries = 100; self.placeTimer = setTimeout(place, 3000); }
     };
     place();
   };
