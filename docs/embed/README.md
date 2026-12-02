@@ -15,8 +15,7 @@ Paste **`divi-snippet.html`** into a Divi Code module. It is one block for every
 window.MPPC_MAP_CONFIG = {
   token: 'pk.YOUR_PUBLIC_TOKEN',
   categories: '',                    // show ONLY these categories ('' = all)
-  hideCategories: 'Christmas Eve',   // never show these
-  view: 'campus',                    // 'campus' | 'points'
+  hideCategories: 'Christmas Eve',   // when showing all, leave these out
   christmas: 'auto'                  // …see the snippet for the rest
 };
 </script>
@@ -24,8 +23,9 @@ window.MPPC_MAP_CONFIG = {
 ```
 
 * **Everyday map:** as shipped (`hideCategories: 'Christmas Eve'`, so those points stay on their own page).
-* **Advent / Christmas page:** the same block with `categories: 'Christmas Eve'`, `hideCategories: ''`,
-  `view: 'points'` (only those points, no category buttons, camera fitted to them).
+* **Advent / Christmas page:** the same block with one change, `categories: 'Christmas Eve'`: only those points, no
+  category buttons (one category), and the camera fits them (`view: 'auto'`). `hideCategories` is ignored whenever
+  `categories` is set, so it can stay as it is.
 
 Settings not in the snippet keep their defaults (table below); add a line for any of them. Two maps on one page: the
 settings block applies to both, and a `data-` attribute on a map's `<div>` overrides it for that map
@@ -46,8 +46,8 @@ In the snippet's settings block, or as `data-` attributes on the map's `<div>` (
 | `pois` | `on` | the Google Sheet points · `off` |
 | `poisUrl` | the church's points sheet (`1OiaeAQv…`, CSV export) | any Google Sheet CSV link: `…/export?format=csv&gid=0` of a sheet shared "anyone with the link", or a published-to-web `…/pub?output=csv` |
 | `categories` | (all) | only these sheet categories, comma-separated, e.g. `Christmas Eve`; the rest aren't drawn and get no pill (one category = no legend) |
-| `hideCategories` | (none) | leave these categories out, e.g. `Christmas Eve` on the everyday map page |
-| `view` | `campus` | start view: `campus` (center/zoom) · `points` = fit the camera to the points shown |
+| `hideCategories` | (none) | when showing all: leave these out, e.g. `Christmas Eve` on the everyday map page; ignored when `categories` is set |
+| `view` | `auto` | start view: `auto` (fit to the points when `categories` is set, else campus) · `campus` · `points` |
 | `legend` | `auto` | category chips that show/hide points (`auto` = when the sheet has 2+ categories) · `on` · `off` |
 | `labelZoom` | `17.2` | below this zoom the points show as pins only; labels appear on hover / tap (phones start below it) |
 | `buildings` | `main,outreach,cornerstone` | which church models to show |

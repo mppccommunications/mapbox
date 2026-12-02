@@ -1,7 +1,7 @@
 <!-- ===================================================================================================
      MPPC campus map. Paste this whole block into a Divi "Code" module; nothing else is needed on the page.
-     Use the same block on every page and change only the settings below (e.g. the Christmas page: see
-     "Points from the Google Sheet"). Lines starting with // are notes and can stay.
+     Use the same block on every page and change only the settings below (the Christmas page just sets
+     categories: 'Christmas Eve'). Lines starting with // are notes and can stay.
      =================================================================================================== -->
 <div data-mppc-map></div>
 <script>
@@ -11,13 +11,11 @@ window.MPPC_MAP_CONFIG = {
 
   // ---- Points from the Google Sheet --------------------------------------------------------------
   pois: 'on',                        // 'on' | 'off'
-  categories: '',                    // show ONLY these categories, separated by commas ('' = all)
-                                     //   Christmas page: categories: 'Christmas Eve'
-  hideCategories: 'Christmas Eve',   // never show these categories, separated by commas ('' = none)
-                                     //   Christmas page: hideCategories: ''
+  categories: '',                    // show ONLY these categories, separated by commas ('' = all of them)
+                                     //   Christmas page: categories: 'Christmas Eve'   (that's the only change)
+  hideCategories: 'Christmas Eve',   // when showing all: leave these out ('' = none); ignored when categories is set
   legend: 'auto',                    // category buttons to show/hide points: 'auto' (when 2+ categories) | 'on' | 'off'
-  view: 'campus',                    // start view: 'campus' | 'points' (zoom to fit the points shown)
-                                     //   Christmas page: view: 'points' (brings in the parking across Providence Rd)
+  view: 'auto',                      // start view: 'auto' (zooms to the points when categories is set) | 'campus' | 'points'
 
   // ---- Season, light and weather -----------------------------------------------------------------
   christmas: 'auto',                 // wreaths + lit tree: 'auto' (Advent to Jan 6) | 'on' | 'off'

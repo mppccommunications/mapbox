@@ -32,8 +32,8 @@
     // the church's points sheet (shared 'anyone with the link'); a published-to-web CSV URL (…/pub?output=csv) works too
     poisUrl: 'https://docs.google.com/spreadsheets/d/1OiaeAQvUkCe8n5yVaNIH3mNTWlmj4p7-sEQCxFDtgWE/export?format=csv&gid=0',
     categories: '',                // only these sheet categories, comma-separated (e.g. 'Christmas Eve'); '' = all
-    hideCategories: '',            // leave these categories out (e.g. 'Christmas Eve' on the everyday map page)
-    view: 'campus',                // start view: campus (center/zoom below) | points (fit the sheet points that are shown)
+    hideCategories: '',            // leave these out (e.g. 'Christmas Eve' on the everyday map); ignored when categories is set
+    view: 'auto',                  // start view: auto (points when categories is set, else campus) | campus | points
     legend: 'auto',                // category legend that shows/hides points: auto (when the sheet has categories) | on | off
     labelZoom: 17.2,               // below this zoom the points show as pins only (labels on hover/tap), so they don't pile up
     buildings: 'main,outreach,cornerstone',
@@ -172,7 +172,7 @@
   function addPois(inst, rows) {
     var mapboxgl = window.mapboxgl, c = inst.cfg, cats = {};
     var list = function (v) { return String(v || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean); };
-    var only = list(c.categories), skip = list(c.hideCategories);
+    var only = list(c.categories), skip = only.length ? [] : list(c.hideCategories);   // an include list wins
     rows.forEach(function (r) {
       var rc = pick(r, ['category', 'type']).toLowerCase();
       if ((only.length && only.indexOf(rc) < 0) || skip.indexOf(rc) >= 0) return;   // not created at all, so no pill either
@@ -192,7 +192,8 @@
       var popup = new mapboxgl.Popup({ offset: 28 + stem, maxWidth: '280px', focusAfterOpen: true }).setHTML(html);
       inst.markers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(inst.map));
     });
-    if (c.view === 'points' && inst.markers.length > 1 && !inst.fitted) {
+    var fit = c.view === 'points' || (c.view === 'auto' && only.length);
+    if (fit && inst.markers.length > 1 && !inst.fitted) {
       inst.fitted = true;                                     // once: don't fight a visitor who has moved the map
       var b = new mapboxgl.LngLatBounds();
       inst.markers.forEach(function (m) { b.extend(m.getLngLat()); });
