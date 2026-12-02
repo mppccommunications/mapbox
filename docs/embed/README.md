@@ -11,7 +11,8 @@ from the Google Sheet.
 <script src="https://mppccommunications.github.io/mapbox/embed/mppc-map.min.js" defer></script>
 ```
 
-That is all; `divi-snippet.html` has a commented copy. Several maps on one page work (each `div[data-mppc-map]`).
+That is all; `divi-snippet.html` has a commented copy (everyday map, Christmas Eve points left out) and
+`divi-snippet-christmas.html` the Advent/Christmas page version (only the Christmas Eve points, no pills, fitted to them). Several maps on one page work (each `div[data-mppc-map]`).
 Page-wide defaults can also go in `window.MPPC_MAP_CONFIG = { christmas: 'on' }` before the script.
 
 ## Settings
@@ -27,6 +28,9 @@ Write them as `data-` attributes (camelCase names become dashed: `poisUrl` -> `d
 | `weather` | `auto` | `auto` = falling snow in Christmas mode · `live` = Charlotte's current weather (rain/snow) · `snow` · `rain` · `none` |
 | `pois` | `on` | the Google Sheet points · `off` |
 | `poisUrl` | the church's points sheet (`1OiaeAQv…`, CSV export) | any Google Sheet CSV link: `…/export?format=csv&gid=0` of a sheet shared "anyone with the link", or a published-to-web `…/pub?output=csv` |
+| `categories` | (all) | only these sheet categories, comma-separated, e.g. `Christmas Eve`; the rest aren't drawn and get no pill (one category = no legend) |
+| `hideCategories` | (none) | leave these categories out, e.g. `Christmas Eve` on the everyday map page |
+| `view` | `campus` | start view: `campus` (center/zoom) · `points` = fit the camera to the points shown |
 | `legend` | `auto` | category chips that show/hide points (`auto` = when the sheet has 2+ categories) · `on` · `off` |
 | `labelZoom` | `17.2` | below this zoom the points show as pins only; labels appear on hover / tap (phones start below it) |
 | `buildings` | `main,outreach,cornerstone` | which church models to show |

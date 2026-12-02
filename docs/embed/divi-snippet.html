@@ -1,5 +1,6 @@
 <!-- MPPC campus map: paste into a Divi "Code" module. Nothing else is needed on the page.
      Replace pk.YOUR_PUBLIC_TOKEN with the church's Mapbox public token (URL-restricted to the church's sites).
+     data-hide-categories keeps the Christmas Eve points (they have their own page) off the everyday map.
      Every data- setting is optional; delete the ones you don't need. See README.md for the full list. -->
 <div data-mppc-map
      data-token="pk.YOUR_PUBLIC_TOKEN"
@@ -7,5 +8,6 @@
      data-lighting="auto"
      data-christmas="auto"
      data-weather="auto"
-     data-pois="on"></div>
+     data-pois="on"
+     data-hide-categories="Christmas Eve"></div>
 <script src="https://mppccommunications.github.io/mapbox/embed/mppc-map.min.js" defer></script>

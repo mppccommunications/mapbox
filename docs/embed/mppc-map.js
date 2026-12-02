@@ -31,6 +31,9 @@
     pois: 'on',                    // the Google Sheet points: on | off
     // the church's points sheet (shared 'anyone with the link'); a published-to-web CSV URL (…/pub?output=csv) works too
     poisUrl: 'https://docs.google.com/spreadsheets/d/1OiaeAQvUkCe8n5yVaNIH3mNTWlmj4p7-sEQCxFDtgWE/export?format=csv&gid=0',
+    categories: '',                // only these sheet categories, comma-separated (e.g. 'Christmas Eve'); '' = all
+    hideCategories: '',            // leave these categories out (e.g. 'Christmas Eve' on the everyday map page)
+    view: 'campus',                // start view: campus (center/zoom below) | points (fit the sheet points that are shown)
     legend: 'auto',                // category legend that shows/hides points: auto (when the sheet has categories) | on | off
     labelZoom: 17.2,               // below this zoom the points show as pins only (labels on hover/tap), so they don't pile up
     buildings: 'main,outreach,cornerstone',
@@ -168,7 +171,11 @@
   function pick(o, names) { for (var i = 0; i < names.length; i++) if (o[names[i]]) return o[names[i]]; return ''; }
   function addPois(inst, rows) {
     var mapboxgl = window.mapboxgl, c = inst.cfg, cats = {};
+    var list = function (v) { return String(v || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean); };
+    var only = list(c.categories), skip = list(c.hideCategories);
     rows.forEach(function (r) {
+      var rc = pick(r, ['category', 'type']).toLowerCase();
+      if ((only.length && only.indexOf(rc) < 0) || skip.indexOf(rc) >= 0) return;   // not created at all, so no pill either
       var lng = parseFloat(pick(r, ['longitude', 'long', 'lng', 'lon'])), lat = parseFloat(pick(r, ['latitude', 'lat']));
       if (isNaN(lng) || isNaN(lat) || /^(no|hide|hidden|false|0)$/i.test(pick(r, ['show', 'visible']))) return;
       var title = pick(r, ['title', 'name']), desc = pick(r, ['description', 'desc']), link = pick(r, ['link', 'url']);
@@ -185,6 +192,12 @@
       var popup = new mapboxgl.Popup({ offset: 28 + stem, maxWidth: '280px', focusAfterOpen: true }).setHTML(html);
       inst.markers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(inst.map));
     });
+    if (c.view === 'points' && inst.markers.length > 1 && !inst.fitted) {
+      inst.fitted = true;                                     // once: don't fight a visitor who has moved the map
+      var b = new mapboxgl.LngLatBounds();
+      inst.markers.forEach(function (m) { b.extend(m.getLngLat()); });
+      inst.map.fitBounds(b, { padding: { top: 90, bottom: 60, left: 50, right: 70 }, pitch: inst.map.getPitch(), bearing: inst.map.getBearing(), maxZoom: 18.2, duration: 0 });
+    }
     var names = Object.keys(cats);
     if (c.legend === 'on' || (c.legend === 'auto' && names.length > 1)) legend(inst, names, cats);
   }
@@ -421,10 +434,18 @@
     if (!this.map || !this.styled) return;
     if (key === 'terrain') { this.terrainOn = onOff(value); this.refresh(); this.applyTerrain(); }
     else if (key === 'labels' || key === 'theme' || key === 'objects3d') this.applyBasemap(true);
-    else if (key === 'pois' || key === 'poisUrl') {
-      var self = this; this.markers.forEach(function (m) { m.remove(); }); this.markers = [];
-      if (this.legendEl) { this.legendEl.remove(); this.legendEl = null; }
-      if (onOff(this.cfg.pois)) fetch(this.cfg.poisUrl).then(function (r) { return r.text(); }).then(parseCSV).then(function (rows) { addPois(self, rows); });
+    else if (key === 'pois' || key === 'poisUrl' || key === 'categories' || key === 'hideCategories' || key === 'legend') {
+      var self = this, seq = this.poiSeq = (this.poiSeq || 0) + 1;      // only the latest change draws (no doubled pins)
+      var draw = function (rows) {
+        if (seq !== self.poiSeq) return;
+        self.markers.forEach(function (m) { m.remove(); }); self.markers = [];
+        if (self.legendEl) { self.legendEl.remove(); self.legendEl = null; }
+        addPois(self, rows);
+      };
+      if (!onOff(this.cfg.pois)) draw([]);
+      else cached('mppcm-pois:' + this.cfg.poisUrl, 5 * 60000, function () {
+        return fetch(self.cfg.poisUrl).then(function (r) { return r.text(); }).then(parseCSV);
+      }).then(draw);
     }
     else { this.shownModels = null; this.shownPreset = null; this.tick(); }
   };
