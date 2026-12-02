@@ -26,7 +26,9 @@ Write them as `data-` attributes (camelCase names become dashed: `poisUrl` -> `d
 | `christmas` | `auto` | `auto` = first Sunday of Advent to Epiphany (Jan 6): door wreaths + the lit lawn tree with its star · `on` · `off` |
 | `weather` | `auto` | `auto` = falling snow in Christmas mode · `live` = Charlotte's current weather (rain/snow) · `snow` · `rain` · `none` |
 | `pois` | `on` | the Google Sheet points · `off` |
-| `poisUrl` | the church's published sheet | any published-to-web CSV with the columns below |
+| `poisUrl` | the church's points sheet (`1OiaeAQv…`, CSV export) | any Google Sheet CSV link: `…/export?format=csv&gid=0` of a sheet shared "anyone with the link", or a published-to-web `…/pub?output=csv` |
+| `legend` | `auto` | category chips that show/hide points (`auto` = when the sheet has 2+ categories) · `on` · `off` |
+| `labelZoom` | `17.2` | below this zoom the points show as pins only; labels appear on hover / tap (phones start below it) |
 | `buildings` | `main,outreach,cornerstone` | which church models to show |
 | `cedar` | `on` | the columbarium's Deodar Cedar |
 | `labels` | `off` | Mapbox's own place / POI / transit labels |
@@ -46,15 +48,19 @@ Write them as `data-` attributes (camelCase names become dashed: `poisUrl` -> `d
 | `debug` | `off` | console logging |
 
 ### Google Sheet columns
-`longitude`, `latitude`, `title`, `description` (as today), plus optional ones. Headers are case-insensitive, so the
-current `Floor` column now works (the old code read `floor` and always got 0).
+The church's sheet has `Lat, Long, Floor, PinHeight, Title, Description, Category, Color`. Headers are case-insensitive
+and these alternatives also work: `latitude`, `longitude` / `lng` / `lon`, `name`, `desc`.
 
 | Column | Use |
 |---|---|
-| `floor` | 0, 1, 2…: raises the label so upper-floor points stand above the ground ones |
-| `link` | an `https://` address: adds a "More information" link to the popup |
-| `color` | a hex colour for that point (`#2a6`) |
-| `show` | `no` hides the row without deleting it |
+| `Lat`, `Long` | position (required) |
+| `Title`, `Description` | label and popup text; line breaks in a description are kept |
+| `Floor` | 0, 1, 2…: raises the label so upper-floor points stand above the ground ones |
+| `PinHeight` | stem height in screen pixels (overrides `Floor`; empty = from `Floor`) |
+| `Category` | groups points in the legend (tap a chip to hide/show that group) |
+| `Color` | hex colour of the pin (`#c77a5e`); the legend uses each category's first colour |
+| `Link` | optional `https://` address: adds a "More information" link to the popup |
+| `Show` | optional: `no` hides the row without deleting it |
 
 Text is shown as plain text (no HTML from the sheet), and line breaks in a description are kept.
 

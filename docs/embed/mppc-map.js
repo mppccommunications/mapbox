@@ -29,7 +29,10 @@
     christmas: 'auto',             // auto (first Sunday of Advent to Epiphany) | on | off
     weather: 'auto',               // auto (snow in Christmas mode) | live (Charlotte now, Open-Meteo) | snow | rain | none
     pois: 'on',                    // the Google Sheet points: on | off
-    poisUrl: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ03YDwpU889MGqcFP-YsYnQ3qqiPHa9rgR2yfecWSPAzh1-3BCis4k4Oec_1gDOoq1ESShN5MMcpUE/pub?output=csv',
+    // the church's points sheet (shared 'anyone with the link'); a published-to-web CSV URL (…/pub?output=csv) works too
+    poisUrl: 'https://docs.google.com/spreadsheets/d/1OiaeAQvUkCe8n5yVaNIH3mNTWlmj4p7-sEQCxFDtgWE/export?format=csv&gid=0',
+    legend: 'auto',                // category legend that shows/hides points: auto (when the sheet has categories) | on | off
+    labelZoom: 17.2,               // below this zoom the points show as pins only (labels on hover/tap), so they don't pile up
     buildings: 'main,outreach,cornerstone',
     cedar: 'on',                   // the columbarium's Deodar Cedar
     labels: 'off',                 // Mapbox's own place / POI labels: on | off
@@ -53,7 +56,7 @@
     if (typeof v !== 'string') return v;
     if (k === 'center') return v.split(',').map(Number);
     if (k === 'bounds') { if (!v) return null; var b = v.split(',').map(Number); return [[b[0], b[1]], [b[2], b[3]]]; }
-    if (/^(zoom|pitch|bearing|minZoom|maxZoom)$/.test(k)) return v === 'auto' ? v : Number(v);
+    if (/^(zoom|pitch|bearing|minZoom|maxZoom|labelZoom)$/.test(k)) return v === 'auto' ? v : Number(v);
     return v.trim();
   }
   function configFor(el) {
@@ -81,6 +84,12 @@
       'white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);max-width:220px;overflow:hidden;text-overflow:ellipsis}' +
       '.mppcm-pin i{width:2px;display:block}.mppcm-pin u{width:9px;height:9px;border-radius:50%;display:block;margin-top:-1px}' +
       '.mppcm-pin:focus-visible b{outline:2px solid #222}' +
+      '.mppcm-nolabels .mppcm-pin b{display:none}.mppcm-nolabels .mppcm-pin:hover b,.mppcm-nolabels .mppcm-pin:focus-visible b{display:block}' +
+      '.mppcm-legend{position:absolute;left:8px;bottom:30px;z-index:1;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 90px)}' +
+      '.mppcm-legend button{display:flex;align-items:center;gap:5px;font-family:inherit;font-weight:600;font-size:12px;line-height:1;padding:7px 9px;min-height:32px;' +
+      'border:0;border-radius:16px;background:rgba(255,255,255,.93);color:#222;box-shadow:0 1px 3px rgba(0,0,0,.3);cursor:pointer}' +
+      '.mppcm-legend button span{width:10px;height:10px;border-radius:50%;display:inline-block}' +
+      '.mppcm-legend button[aria-pressed=false]{opacity:.5;text-decoration:line-through}' +
       '.mppcm-pop h3{margin:0 0 4px;font-size:15px}.mppcm-pop p{margin:0;white-space:pre-line}.mppcm-pop a{font-weight:600}' +
       '.mppcm-err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:3;background:#eef1f4}';
     document.head.appendChild(s);
@@ -158,21 +167,44 @@
   }
   function pick(o, names) { for (var i = 0; i < names.length; i++) if (o[names[i]]) return o[names[i]]; return ''; }
   function addPois(inst, rows) {
-    var mapboxgl = window.mapboxgl, c = inst.cfg;
+    var mapboxgl = window.mapboxgl, c = inst.cfg, cats = {};
     rows.forEach(function (r) {
-      var lng = parseFloat(pick(r, ['longitude', 'lng', 'lon'])), lat = parseFloat(pick(r, ['latitude', 'lat']));
+      var lng = parseFloat(pick(r, ['longitude', 'long', 'lng', 'lon'])), lat = parseFloat(pick(r, ['latitude', 'lat']));
       if (isNaN(lng) || isNaN(lat) || /^(no|hide|hidden|false|0)$/i.test(pick(r, ['show', 'visible']))) return;
       var title = pick(r, ['title', 'name']), desc = pick(r, ['description', 'desc']), link = pick(r, ['link', 'url']);
       var floor = parseInt(pick(r, ['floor', 'level']), 10) || 0, color = pick(r, ['color', 'colour']) || c.pinColor;
       if (!/^#[0-9a-f]{3,8}$/i.test(color)) color = c.pinColor;
+      var stem = parseFloat(pick(r, ['pinheight', 'pin height', 'height'])), cat = pick(r, ['category', 'type']);
+      stem = stem >= 0 ? Math.min(stem, 200) : 12 + floor * 18;     // PinHeight (px) overrides the floor-based stem
       var el = document.createElement('button');
       el.type = 'button'; el.className = 'mppcm-pin'; el.setAttribute('aria-label', title || 'Map point');
-      el.innerHTML = '<b>' + esc(title) + '</b><i style="height:' + (12 + floor * 18) + 'px;background:' + color + '"></i><u style="background:' + color + '"></u>';
+      el.innerHTML = '<b>' + esc(title) + '</b><i style="height:' + stem + 'px;background:' + color + '"></i><u style="background:' + color + '"></u>';
+      if (cat) { el.dataset.cat = cat; if (!cats[cat]) cats[cat] = color; }
       var html = '<div class="mppcm-pop"><h3>' + esc(title) + '</h3>' + (desc ? '<p>' + esc(desc) + '</p>' : '') +
         (/^https?:\/\//i.test(link) ? '<p><a href="' + esc(link) + '" target="_blank" rel="noopener">More information</a></p>' : '') + '</div>';
-      var popup = new mapboxgl.Popup({ offset: 40 + floor * 18, maxWidth: '280px', focusAfterOpen: true }).setHTML(html);
+      var popup = new mapboxgl.Popup({ offset: 28 + stem, maxWidth: '280px', focusAfterOpen: true }).setHTML(html);
       inst.markers.push(new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(inst.map));
     });
+    var names = Object.keys(cats);
+    if (c.legend === 'on' || (c.legend === 'auto' && names.length > 1)) legend(inst, names, cats);
+  }
+  /** Category chips over the map: tap to show/hide that category's points. */
+  function legend(inst, names, cats) {
+    var box = document.createElement('div'), hidden = {};
+    box.className = 'mppcm-legend'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Show or hide map points');
+    names.forEach(function (n) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('aria-pressed', 'true');
+      b.innerHTML = '<span style="background:' + cats[n] + '"></span>' + esc(n);
+      b.addEventListener('click', function () {
+        hidden[n] = !hidden[n]; b.setAttribute('aria-pressed', String(!hidden[n]));
+        inst.markers.forEach(function (m) {
+          var e = m.getElement(); if (e.dataset.cat === n) { e.style.display = hidden[n] ? 'none' : ''; if (hidden[n] && m.getPopup().isOpen()) m.togglePopup(); }
+        });
+      });
+      box.appendChild(b);
+    });
+    inst.el.appendChild(box); inst.legendEl = box;
   }
 
   // ---------------------------------------------------------------- weather
@@ -264,6 +296,8 @@
       if (!self.styled) self.fail('The campus map could not load' + (e.error && e.error.status ? ' (Mapbox ' + e.error.status + ')' : '') + '.');
     });
     map.on('style.load', function () { self.onStyle(pois); });
+    var labels = function () { el.classList.toggle('mppcm-nolabels', map.getZoom() < Number(c.labelZoom)); };
+    map.on('zoomend', labels); labels();
     map.once('load', function () { self.ph.classList.add('mppcm-gone'); });   // not 'idle': falling snow never idles
     // Divi tabs/toggles and responsive columns change the size without a window resize
     if ('ResizeObserver' in window) new ResizeObserver(function () { map.resize(); }).observe(el);
@@ -389,6 +423,7 @@
     else if (key === 'labels' || key === 'theme' || key === 'objects3d') this.applyBasemap(true);
     else if (key === 'pois' || key === 'poisUrl') {
       var self = this; this.markers.forEach(function (m) { m.remove(); }); this.markers = [];
+      if (this.legendEl) { this.legendEl.remove(); this.legendEl = null; }
       if (onOff(this.cfg.pois)) fetch(this.cfg.poisUrl).then(function (r) { return r.text(); }).then(parseCSV).then(function (rows) { addPois(self, rows); });
     }
     else { this.shownModels = null; this.shownPreset = null; this.tick(); }
