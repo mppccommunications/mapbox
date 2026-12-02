@@ -19,8 +19,8 @@
 <body>
 <header>Myers Park Presbyterian Church: campus map (embed preview)</header>
 <main>
-  <p>Preview of the Divi embed. Scroll down: the map only loads as it comes near the screen. URL parameters set the embed's settings, e.g. <code>?christmas=on&amp;weather=snow&amp;lighting=night</code>. See <a href="README.md">README.md</a>.</p>
-  <div class="filler">↓ page content above the map</div>
+  <p>Preview of the Divi embed (add <code>?filler=1</code> to put a screen of text above it and watch it load only when scrolled to). URL parameters set the embed's settings, e.g. <code>?christmas=on&amp;weather=snow&amp;lighting=night</code>. See <a href="README.md">README.md</a>.</p>
+  
   <h2>Campus map</h2>
   <div id="slot"></div>
   <p>Text after the map.</p>
@@ -42,6 +42,7 @@
   if (!p.get('token')) try { el.dataset.token = ((await (await fetch('../mapbox-config-optimized.html')).text()).match(/pk\.[\w.-]+/) || [''])[0]; } catch (e) { }
   if (p.get('style')) el.dataset.style = p.get('style');
   if (p.has('debug')) el.dataset.debug = 'on';
+  if (p.has('filler')) document.getElementById('slot').insertAdjacentHTML('beforebegin', '<div class="filler">↓ page content above the map</div>');
   if (p.has('width')) { el.style.width = p.get('width'); el.style.margin = '0 auto'; }   // emulate a phone column
   for (const [k, v] of p) if (k !== 'style' && k !== 'width') el.dataset[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
   document.getElementById('slot').appendChild(el);
