@@ -101,7 +101,16 @@
       'border:0;border-radius:16px;background:rgba(255,255,255,.93);color:#222;box-shadow:0 1px 3px rgba(0,0,0,.3);cursor:pointer}' +
       '.mppcm-legend button span{width:10px;height:10px;border-radius:50%;display:inline-block}' +
       '.mppcm-legend button[aria-pressed=false]{opacity:.5;text-decoration:line-through}' +
-      '.mppcm-pop h3{margin:0 0 4px;font-size:15px}.mppcm-pop p{margin:0;white-space:pre-line}.mppcm-pop a{font-weight:600}' +
+      '.mppcm-card .mapboxgl-popup-content{border-radius:12px;padding:11px 34px 12px 14px;box-shadow:0 2px 10px rgba(0,0,0,.22);' +
+      'font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#333;animation:mppcm-in .18s ease-out}' +
+      '@keyframes mppcm-in{from{opacity:0;transform:translateY(4px) scale(.97)}to{opacity:1;transform:none}}' +
+      '.mppcm-card .mapboxgl-popup-close-button{top:7px;right:7px;width:24px;height:24px;border-radius:50%;font-size:17px;line-height:22px;color:#777}' +
+      '.mppcm-card .mapboxgl-popup-close-button:hover{background:#f0f0f0;color:#222}' +
+      '.mppcm-card .mapboxgl-popup-close-button:focus{outline:none}.mppcm-card .mapboxgl-popup-close-button:focus-visible{outline:2px solid #7a2f42;outline-offset:1px}' +
+      '.mppcm-pop h3{display:flex;align-items:center;gap:7px;margin:0 0 5px;font-size:15px;font-weight:650;color:#222;line-height:1.25}' +
+      '.mppcm-pop h3 i{width:8px;height:8px;border-radius:50%;flex:none}' +
+      '.mppcm-pop p{margin:0;white-space:pre-line}.mppcm-pop p+p{margin-top:6px}.mppcm-pop a{font-weight:600;color:#7a2f42}' +
+      '@media (prefers-reduced-motion:reduce){.mppcm-card .mapboxgl-popup-content{animation:none}}' +
       '.mppcm-err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:3;background:#eef1f4}';
     document.head.appendChild(s);
   }
@@ -210,15 +219,16 @@
   }
   /** The point's picture: a white label, then either a coloured stem and dot (ground point) or a small pointer
    *  (raised label, with a dot in the category colour). Returns the image, its pixel ratio and the anchor offset. */
-  function pinImage(title, color, stem, raised) {
+  function pinImage(title, color, stem, raised, bare) {
     var dpr = Math.min(window.devicePixelRatio || 1, 2), F = '600 12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
     var cv = document.createElement('canvas'), g = cv.getContext('2d'); g.font = F;
     var txt = title || '', P = 4;                                  // P: room for the shadow
     while (txt.length > 4 && g.measureText(txt).width > 200) txt = txt.slice(0, -2).trim() + '\u2026';
     var dot = raised ? 13 : 0, pw = Math.ceil(g.measureText(txt).width) + 18 + dot, ph = 22, tail = raised ? 6 : stem + 9;
-    var W = pw + 2 * P, H = ph + tail + 2 * P;
+    var W = bare ? 12 : pw + 2 * P, H = ph + tail + 2 * P;
     cv.width = W * dpr; cv.height = H * dpr; g.scale(dpr, dpr); g.font = F;
     if (!raised) { g.fillStyle = color; g.fillRect(W / 2 - 1, P + ph - 1, 2, stem + 1); g.beginPath(); g.arc(W / 2, P + ph + stem + 4.5, 4.5, 0, 7); g.fill(); }
+    if (bare) return { img: g.getImageData(0, 0, W * dpr, H * dpr), dpr: dpr };
     g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 3; g.shadowOffsetY = 1; g.fillStyle = 'rgba(255,255,255,.95)';
     g.beginPath(); g.moveTo(P + 11, P); g.arcTo(P + pw, P, P + pw, P + ph, 11); g.arcTo(P + pw, P + ph, P, P + ph, 11);
     if (raised) { g.lineTo(W / 2 + 6, P + ph); g.lineTo(W / 2, P + ph + 6); g.lineTo(W / 2 - 6, P + ph); }
@@ -226,7 +236,7 @@
     g.shadowColor = 'transparent';
     if (raised) { g.fillStyle = color; g.beginPath(); g.arc(P + 12, P + ph / 2, 4, 0, 7); g.fill(); }
     g.fillStyle = '#222'; g.textBaseline = 'middle'; g.fillText(txt, P + 9 + dot, P + ph / 2 + 0.5);
-    return { img: g.getImageData(0, 0, W * dpr, H * dpr), dpr: dpr, off: raised ? P : P + 4.5, top: H - P - (raised ? P : P + 4.5) };
+    return { img: g.getImageData(0, 0, W * dpr, H * dpr), dpr: dpr, off: raised ? P : P + 4.5, tip: raised ? 0 : stem + 4.5 };
   }
   function addPois(inst, rows) {
     var mapboxgl = window.mapboxgl, c = inst.cfg, cats = {}, map = inst.map, feats = [], seq = (inst.imgSeq || 0) + 1;
@@ -248,23 +258,27 @@
       var id = inst.points.length, img = 'mppcm-p' + seq + '-' + id, pic = pinImage(title, color, stem, r._h > 0);
       var pri = pick(r, ['priority']).toLowerCase(), always = pri === 'always', n = parseFloat(pri);
       map.addImage(img, pic.img, { pixelRatio: pic.dpr });
-      var html = '<div class="mppcm-pop"><h3>' + esc(title) + '</h3>' + (desc ? '<p>' + esc(desc) + '</p>' : '') +
+      var alt = 'mppcm-none';                                 // while its card is open: no label (ground points keep stem + dot)
+      if (!(r._h > 0)) { alt = img + 'b'; var bp = pinImage(title, color, stem, false, true); map.addImage(alt, bp.img, { pixelRatio: bp.dpr }); }
+      var html = '<div class="mppcm-pop"><h3><i style="background:' + color + '"></i>' + esc(title) + '</h3>' + (desc ? '<p>' + esc(desc) + '</p>' : '') +
         (/^https?:\/\//i.test(link) ? '<p><a href="' + esc(link) + '" target="_blank" rel="noopener">More information</a></p>' : '') + '</div>';
-      inst.points.push({ lngLat: [lng, lat], html: html, cat: cat, h: r._h || 0, top: pic.top });
+      inst.points.push({ lngLat: [lng, lat], html: html, cat: cat, h: r._h || 0, tip: pic.tip });
       feats.push({ type: 'Feature', id: id, geometry: { type: 'Point', coordinates: [lng, lat] },   // rank: Priority number, then row
-        properties: { id: id, img: img, cat: cat, h: r._h || 0, off: [0, pic.off], rank: (n >= 0 ? n : 1e5) + id / 1e3, always: always } });
+        properties: { id: id, img: img, alt: alt, cat: cat, h: r._h || 0, off: [0, pic.off], rank: (n >= 0 ? n : 1e5) + id / 1e3, always: always } });
       if (cat && !cats[cat]) cats[cat] = color;
       var b = document.createElement('button');
       b.type = 'button'; b.setAttribute('role', 'listitem'); b.textContent = title || 'Map point'; b.dataset.cat = cat;
       b.addEventListener('click', function () { inst.popup(id); });
       sr.appendChild(b);
     });
+    if (!map.hasImage('mppcm-none')) map.addImage('mppcm-none', { width: 1, height: 1, data: new Uint8Array(4) });
+    inst.openId = -1;
     map.addSource('mppcm-pois', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
     // two layers: Priority 'always' rows are drawn even where they touch another label and still push others aside;
     // added last = on top = placed first (Mapbox places labels from the top layer down)
     POI_LAYERS.slice().reverse().forEach(function (lid, r) { var k = 1 - r;
       map.addLayer({ id: lid, type: 'symbol', source: 'mppcm-pois', slot: 'top', filter: poiFilter(k, []),
-        layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-offset': ['get', 'off'], 'symbol-sort-key': ['get', 'rank'],
+        layout: { 'icon-image': iconExpr(-1), 'icon-anchor': 'bottom', 'icon-offset': ['get', 'off'], 'symbol-sort-key': ['get', 'rank'],
           'icon-padding': 2, 'icon-allow-overlap': k === 0 },
         paint: { 'symbol-z-offset': ['get', 'h'], 'icon-occlusion-opacity': 0.35 } });
     });
@@ -282,6 +296,7 @@
     if (c.legend === 'on' || (c.legend === 'auto' && names.length > 1)) legend(inst, names, cats);
   }
   var POI_LAYERS = ['mppcm-pois-always', 'mppcm-pois'];
+  function iconExpr(open) { return ['case', ['==', ['get', 'id'], open], ['get', 'alt'], ['get', 'img']]; }
   function poiFilter(k, hidden) {
     var f = ['==', ['get', 'always'], k === 0];
     return hidden.length ? ['all', f, ['!', ['in', ['get', 'cat'], ['literal', hidden]]]] : f;
@@ -306,7 +321,9 @@
     if (map.getLayer('mppcm-pois-always')) map.removeLayer('mppcm-pois-always');
     if (map.getLayer('mppcm-pois')) map.removeLayer('mppcm-pois');
     if (map.getSource('mppcm-pois')) map.removeSource('mppcm-pois');
-    (inst.points || []).forEach(function (p, i) { var n = 'mppcm-p' + inst.imgSeq + '-' + i; if (map.hasImage(n)) map.removeImage(n); });
+    (inst.points || []).forEach(function (p, i) {
+      var n = 'mppcm-p' + inst.imgSeq + '-' + i; [n, n + 'b'].forEach(function (x) { if (map.hasImage(x)) map.removeImage(x); });
+    });
     inst.points = [];
     if (inst.legendEl) { inst.legendEl.remove(); inst.legendEl = null; }
     if (inst.srEl) { inst.srEl.remove(); inst.srEl = null; }
@@ -444,16 +461,23 @@
     this.timer = setInterval(function () { self.tick(); }, 60000);
   };
   /** A point's popup, just above its label (raised labels: lifted by the label's height, recomputed as the map moves). */
+  // The card replaces the label it was opened from (same spot; a ground point keeps its stem and dot under it)
   Instance.prototype.popup = function (id) {
-    var p = this.points[id]; if (!p) return;
+    var self = this, map = this.map, p = this.points[id]; if (!p) return;
     if (this.popupEl) this.popupEl.remove();
     this.popupPt = p;
-    this.popupEl = new window.mapboxgl.Popup({ anchor: 'bottom', offset: this.popupOffset(), maxWidth: '280px', focusAfterOpen: true })
-      .setLngLat(p.lngLat).setHTML(p.html).addTo(this.map);
+    var shown = function (open) {
+      self.openId = open;
+      POI_LAYERS.forEach(function (lid) { if (map.getLayer(lid)) map.setLayoutProperty(lid, 'icon-image', iconExpr(open)); });
+    };
+    var pop = this.popupEl = new window.mapboxgl.Popup({ anchor: 'bottom', offset: this.popupOffset(), maxWidth: '280px',
+      focusAfterOpen: true, className: 'mppcm-card' }).setLngLat(p.lngLat).setHTML(p.html);
+    pop.on('close', function () { if (self.popupEl === pop) shown(-1); });
+    pop.addTo(map); shown(id);
   };
   Instance.prototype.popupOffset = function () {
     var p = this.popupPt, d = liftPx(this.map, p.lngLat, p.h);
-    return [Math.round(d[0]), Math.round(d[1] - p.top - 4)];
+    return [Math.round(d[0]), Math.round(d[1] - p.tip)];
   };
   /** The Orbit tick box and its slow swing: start -> -10° -> start -> +10° -> start…, eased from rest. */
   var ORBIT_A = 10, ORBIT_T = 40000, ORBIT_EASE = 6000;
