@@ -50,7 +50,7 @@ In the snippet's settings block, or as `data-` attributes on the map's `<div>` (
 | `view` | `auto` | start view: `auto` (fit to the points when `categories` is set, else campus) · `campus` · `points` |
 | `legend` | `auto` | category chips that show/hide points (`auto` = when the sheet has 2+ categories) · `on` · `off` |
 | `orbit` | `auto` | a slow swing 10° each way around the start view (`camera`), eased, one cycle every 40 s, with an **Orbit** tick box at the top left. `auto` = on, except in Christmas mode (the snow is enough), on low-end devices and for visitors who ask for reduced motion (the box starts unticked; they can still tick it). Touching the map stops it; ticking again swings around the new view. Pauses off-screen · `on` · `off` (no swing, no box) |
-| `labelZoom` | `auto` | below this zoom the points (labels, stems and dots) are hidden; `auto` = one zoom level below the start view. Labels that would overlap an earlier row's label wait (pin only) until you zoom in, hover or tap |
+| `labelZoom` | `auto` | below this zoom the points are hidden; `auto` = one zoom level below the start view |
 | `buildings` | `main,outreach,cornerstone` | which church models to show |
 | `cedar` | `on` | the columbarium's Deodar Cedar |
 | `labels` | `off` | Mapbox's own place / POI / transit labels |
@@ -84,11 +84,16 @@ and these alternatives also work: `latitude`, `longitude` / `lng` / `lon`, `name
 | `Color` | hex colour of the pin (`#c77a5e`); the legend uses each category's first colour |
 | `Link` | optional `https://` address: adds a "More information" link to the popup |
 | `Show` | optional: `no` hides the row without deleting it |
+| `Priority` | optional: `always` = always drawn, even where it touches another label (others still make room for it; use it for the few points an event page must show). A number ranks rows (lower first) ahead of unnumbered ones; otherwise rows higher in the sheet win |
+
+**How points are drawn.** Rows whose Title matches a building or tree in the named places (below) get a label floating
+just above that roof or crown, at a height taken from the 3D model. Other rows (doors, drives, parking, gardens) get a pin
+with a stem and dot at the ground. When labels would overlap, a point shows or hides whole (label, stem and dot) and
+the higher-ranked row wins; zooming in makes room for more. A label behind a building is dimmed, not hidden.
 
 Text is shown as plain text (no HTML from the sheet), and line breaks in a description are kept.
 
-**Named places** (`assets/places.json`, made by `web/tools/build_places.py`; loaded only when a row has no
-coordinates): Connector, Connector Entrance, Bell Tower, Bell Tower Door, Sanctuary Front Doors (Main Entrance),
+**Named places** (`assets/places.json`, made by `web/tools/build_places.py` from the models; < 1 kB): Connector, Connector Entrance, Bell Tower, Bell Tower Door, Sanctuary Front Doors (Main Entrance),
 Narthex West Door, Narthex East Door, Oxford Hall Entrance, Porte-Cochere (Parking Entrance), Welcome Center Entrance,
 Short Tower Door, B Building Porch, B Building East Entrance, D Building East Entrance, Christmas Tree, Deodar Cedar,
 plus the sheet's own Sanctuary, Oxford Hall, Welcome Center, Narthex, A–D Building, Outreach Center (+ Lobby),
@@ -120,7 +125,7 @@ What a visitor downloads (gzipped, as GitHub Pages serves it):
 | + Christmas (wreaths, tree) | in Christmas mode | ~100 kB |
 | Style, tiles, fonts (Mapbox) | 〃 | varies with zoom, ~1–2 MB |
 | Sheet CSV | 〃 (cached 5 min in the tab) | < 5 kB |
-| Named places | only when a row has no coordinates | < 1 kB |
+| Named places (positions + label heights) | with the sheet | < 1 kB |
 
 * **Nothing heavy loads with the page.** Mapbox GL JS (the bulk of the weight) and everything else loads only when the
   map scrolls within 300 px of the screen; slow and data-saver connections get a tap-to-load poster instead. A visitor
