@@ -60,7 +60,7 @@ In the snippet's settings block, or as `data-` attributes on the map's `<div>` (
 | `shadows` | `auto` | model shadows (`auto` = off for `low`) |
 | `lazy` | `auto` | `auto` = load when scrolled near, but wait for a tap on slow / data-saver connections · `visible` · `click` · `off` |
 | `gestures` | `auto` | `auto` = cooperative (two fingers on phones, Ctrl/⌘ + scroll on desktop, so the page still scrolls) · `full` |
-| `camera` | (none) | start view as `'lng,lat,zoom,pitch,bearing'`, made by the camera picker (below). Its zoom is for a 1080 px wide map; narrower maps zoom out to keep the same framing. Overrides `center`/`zoom`/`pitch`/`bearing` and `view: auto`'s fit to the points |
+| `camera` | (none) | start view as `'lng,lat,zoom,pitch,bearing'`, copied from the admin panel (`?admin`, below). Its zoom is for a 1080 px wide map; narrower maps zoom out to keep the same framing. Overrides `center`/`zoom`/`pitch`/`bearing` and `view: auto`'s fit to the points |
 | `center`, `zoom`, `pitch`, `bearing` | campus, `auto`, 58, -32 | start view; `zoom: auto` fits the campus to the map's width (portrait phones get pitch 50) |
 | `minZoom`, `maxZoom`, `bounds` | 15, 20.5, campus ± ~700 m | limits (`bounds` = `west,south,east,north`, empty = none) |
 | `navigation`, `fullscreen` | `on` | zoom/compass and fullscreen buttons |
@@ -101,11 +101,19 @@ Cornerstone House, Columbarium and Circle Drive. Case, accents, hyphens and a le
 the doorway centres from the model, so an event's entrance markers are just rows like "Narthex West Door" in the
 event's category.
 
-### Picking the start view (camera picker)
-Open any page with the map and add `?mppc-camera` to its address (`…/advent/?mppc-camera`). A box appears over the
-map with the current view as a `camera: '…',` line. Move the map (Ctrl/⌘ + scroll to zoom, right-drag or the compass
-to tilt and turn), press **Copy**, and paste the line over the `camera` line in the snippet. Only you see the box: it
-appears only with `?mppc-camera` in the address.
+### Admin panel (`?admin`)
+Open any page with the map and add `?admin` to its address (`…/advent/?admin`). A **Map admin** panel appears over
+the map; visitors never see it (only that address shows it).
+* **Camera:** move the map (Ctrl/⌘ + scroll to zoom, right-drag or the compass to tilt and turn), press **Copy camera**
+  and paste the numbers *between the quotes* of `camera: ''` in the snippet. While the orbit runs it copies the middle
+  of the swing.
+* **Switches** (live, this visit only): lighting, Christmas, weather, orbit, terrain, model shadows, cedar, points,
+  Mapbox labels, and Mapbox's own 3D buildings (test only: shows what is the church model and what is Mapbox's).
+* **Copy changed settings** copies the camera plus every switch changed in the panel as snippet lines.
+* A readout: quality tier, model version, zoom / pitch / bearing, number of points, and what has loaded.
+
+If the settings block has a typo (most often a quote inside quotes), the map says so instead of showing a token
+error.
 
 ### Changing settings live
 `document.querySelector('[data-mppc-map]').mppcMap.set('christmas', 'on')` (also `lighting`, `weather`, `pois`,
