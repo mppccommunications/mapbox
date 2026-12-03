@@ -1,6 +1,6 @@
 # MPPC campus map: Divi embed
 
-A single small script (`mppc-map.min.js`, 22 kB, **9 kB gzipped**, no dependencies) that turns a `<div>` into the 3D
+A single small script (`mppc-map.min.js`, 25 kB, **10 kB gzipped**, no dependencies) that turns a `<div>` into the 3D
 campus map: the refined church models, day/night lighting that follows the sun, Christmas mode, weather, and the points
 from the Google Sheet.
 
@@ -49,6 +49,7 @@ In the snippet's settings block, or as `data-` attributes on the map's `<div>` (
 | `hideCategories` | (none) | when showing all: leave these out, e.g. `Christmas Eve` on the everyday map page; ignored when `categories` is set |
 | `view` | `auto` | start view: `auto` (fit to the points when `categories` is set, else campus) · `campus` · `points` |
 | `legend` | `auto` | category chips that show/hide points (`auto` = when the sheet has 2+ categories) · `on` · `off` |
+| `orbit` | `auto` | a slow swing 10° each way around the start view (`camera`), eased, one cycle every 40 s, with an **Orbit** tick box at the top left. `auto` = on, except in Christmas mode (the snow is enough), on low-end devices and for visitors who ask for reduced motion (the box starts unticked; they can still tick it). Touching the map stops it; ticking again swings around the new view. Pauses off-screen · `on` · `off` (no swing, no box) |
 | `labelZoom` | `auto` | below this zoom the points (labels, stems and dots) are hidden; `auto` = one zoom level below the start view. Labels that would overlap an earlier row's label wait (pin only) until you zoom in, hover or tap |
 | `buildings` | `main,outreach,cornerstone` | which church models to show |
 | `cedar` | `on` | the columbarium's Deodar Cedar |
@@ -75,7 +76,7 @@ and these alternatives also work: `latitude`, `longitude` / `lng` / `lon`, `name
 
 | Column | Use |
 |---|---|
-| `Lat`, `Long` | position (required) |
+| `Lat`, `Long` | position. **Leave both empty to place the point by its Title**: it's pinned at the named place whose name appears in the title (the longest match wins, so "Connector Entrance" beats "Connector"). Rows with no coordinates and no matching place are skipped |
 | `Title`, `Description` | label and popup text; line breaks in a description are kept |
 | `Floor` | 0, 1, 2…: raises the label so upper-floor points stand above the ground ones |
 | `PinHeight` | stem height in screen pixels (overrides `Floor`; empty = from `Floor`) |
@@ -85,6 +86,15 @@ and these alternatives also work: `latitude`, `longitude` / `lng` / `lon`, `name
 | `Show` | optional: `no` hides the row without deleting it |
 
 Text is shown as plain text (no HTML from the sheet), and line breaks in a description are kept.
+
+**Named places** (`assets/places.json`, made by `web/tools/build_places.py`; loaded only when a row has no
+coordinates): Connector, Connector Entrance, Bell Tower, Bell Tower Door, Sanctuary Front Doors (Main Entrance),
+Narthex West Door, Narthex East Door, Oxford Hall Entrance, Porte-Cochere (Parking Entrance), Welcome Center Entrance,
+Short Tower Door, B Building Porch, B Building East Entrance, D Building East Entrance, Christmas Tree, Deodar Cedar,
+plus the sheet's own Sanctuary, Oxford Hall, Welcome Center, Narthex, A–D Building, Outreach Center (+ Lobby),
+Cornerstone House, Columbarium and Circle Drive. Case, accents, hyphens and a leading "The" don't matter. The doors are
+the doorway centres from the model, so an event's entrance markers are just rows like "Narthex West Door" in the
+event's category.
 
 ### Picking the start view (camera picker)
 Open any page with the map and add `?mppc-camera` to its address (`…/advent/?mppc-camera`). A box appears over the
@@ -102,7 +112,7 @@ What a visitor downloads (gzipped, as GitHub Pages serves it):
 
 | | When | Size |
 |---|---|---|
-| `mppc-map.min.js` | with the page | 9 kB |
+| `mppc-map.min.js` | with the page | 10 kB |
 | poster | when the map comes near the screen | 26 kB |
 | Mapbox GL JS + CSS (v3.36, Mapbox CDN) | when the map comes near the screen | 425 kB |
 | Manifest | 〃 | 2 kB |
@@ -110,10 +120,11 @@ What a visitor downloads (gzipped, as GitHub Pages serves it):
 | + Christmas (wreaths, tree) | in Christmas mode | ~100 kB |
 | Style, tiles, fonts (Mapbox) | 〃 | varies with zoom, ~1–2 MB |
 | Sheet CSV | 〃 (cached 5 min in the tab) | < 5 kB |
+| Named places | only when a row has no coordinates | < 1 kB |
 
 * **Nothing heavy loads with the page.** Mapbox GL JS (the bulk of the weight) and everything else loads only when the
   map scrolls within 300 px of the screen; slow and data-saver connections get a tap-to-load poster instead. A visitor
-  who never scrolls to the map costs one 9 kB file and no Mapbox map load (map loads are what Mapbox bills).
+  who never scrolls to the map costs one 10 kB file and no Mapbox map load (map loads are what Mapbox bills).
 * **Models trimmed for the web** (`web/tools/build_embed.py`): only the shipped models, the daytime files without the
   stained glass's night-glow texture, textures halved to 1024 px and palette-encoded. Day set ~250 kB gzipped (was ~450).
   Only one set (flat or terrain, day or dusk or night) is ever fetched; the dusk/night set loads when the sun sets.
@@ -125,6 +136,8 @@ What a visitor downloads (gzipped, as GitHub Pages serves it):
   tab is hidden; the lighting clock only runs while visible. `prefers-reduced-motion` turns weather off.
 * Mapbox performance telemetry is off (`performanceMetricsCollection: false`); PapaParse (old embed) is replaced by a
   40-line CSV reader.
+* The orbit adds no downloads (same zoom, so practically no new tiles) but keeps the map drawing while it swings:
+  it runs at ~30 frames a second, only while the map is on screen, and stops at the first touch.
 * Divi tabs/toggles: the map resizes itself when its column changes size (ResizeObserver).
 
 ## Hosting / deployment

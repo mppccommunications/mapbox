@@ -37,6 +37,8 @@
     hideCategories: '',            // leave these out (e.g. 'Christmas Eve' on the everyday map); ignored when categories is set
     view: 'auto',                  // start view: auto (points when categories is set, else campus) | campus | points
     legend: 'auto',                // category legend that shows/hides points: auto (when the sheet has categories) | on | off
+    orbit: 'auto',                 // slow ±10° swing around the start view, with an Orbit tick box on the map:
+                                  // auto (on, except in Christmas mode, on low-end devices and with reduced motion) | on | off (no box)
     labelZoom: 'auto',             // below this zoom the points (labels, stems, dots) are hidden; auto = 1 below the start view
     buildings: 'main,outreach,cornerstone',
     cedar: 'on',                   // the columbarium's Deodar Cedar
@@ -94,7 +96,10 @@
       '.mppcm-pin:focus-visible b{outline:2px solid #222}' +
       '.mppcm-nopins .mppcm-pin{visibility:hidden}.mppcm-crowd b{visibility:hidden}' +
       '.mppcm-pin.mppcm-crowd:hover b,.mppcm-pin.mppcm-crowd:focus-visible b{visibility:visible}' +
-      '.mppcm-cam{position:absolute;left:8px;top:8px;z-index:3;display:flex;gap:4px;background:#fff;padding:6px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:calc(100% - 70px)}' +
+      '.mppcm-orbit{position:absolute;left:8px;top:8px;z-index:1;display:flex;align-items:center;gap:5px;min-height:30px;padding:0 9px 0 6px;' +
+      'background:rgba(255,255,255,.92);border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.25);font-size:12px;font-weight:600;cursor:pointer;user-select:none}' +
+      '.mppcm-orbit input{margin:0;cursor:pointer}' +
+      '.mppcm-cam{position:absolute;left:8px;top:46px;z-index:3;display:flex;gap:4px;background:#fff;padding:6px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:calc(100% - 70px)}' +
       '.mppcm-cam input{font:12px ui-monospace,monospace;width:34em;max-width:100%;min-width:0}.mppcm-cam button{font:inherit;font-weight:600;cursor:pointer}' +
       '.mppcm-legend{position:absolute;left:8px;bottom:30px;z-index:1;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 90px)}' +
       '.mppcm-legend button{display:flex;align-items:center;gap:5px;font-family:inherit;font-weight:600;font-size:12px;line-height:1;padding:7px 9px;min-height:32px;' +
@@ -177,6 +182,31 @@
     });
   }
   function pick(o, names) { for (var i = 0; i < names.length; i++) if (o[names[i]]) return o[names[i]]; return ''; }
+  /** Rows with a Title but no Lat/Long are pinned at the named place (assets/places.json, fetched only when needed);
+   *  the longest place name found in the title wins ("Connector Entrance" before "Connector"). */
+  function norm(s) {
+    return ' ' + String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  }
+  function placed(inst, rows) {
+    var title = function (r) { return pick(r, ['title', 'name']); };
+    var bare = function (r) { return title(r) && isNaN(parseFloat(pick(r, ['latitude', 'lat']))); };
+    if (!rows.some(bare)) return rows;
+    inst.placesP = inst.placesP || fetch(inst.cfg.assets + 'places.json?v=' + inst.man.version)
+      .then(function (r) { return r.json(); }).then(function (j) { return j.places; }).catch(function () { return []; });
+    return inst.placesP.then(function (places) {
+      var keys = [];
+      places.forEach(function (p) { [p[0]].concat(p[3] || []).forEach(function (n) { keys.push([norm(n), p]); }); });
+      keys.sort(function (a, b) { return b[0].length - a[0].length; });
+      return rows.map(function (r) {
+        if (!bare(r)) return r;
+        var nt = norm(title(r)), hit = null, o = {}, k;
+        for (k = 0; k < keys.length && !hit; k++) if (nt.indexOf(keys[k][0]) >= 0) hit = keys[k][1];
+        if (!hit) { log('no place matches', title(r)); return r; }
+        for (k in r) o[k] = r[k];
+        o.lat = String(hit[2]); o.long = String(hit[1]); return o;
+      });
+    });
+  }
   function addPois(inst, rows) {
     var mapboxgl = window.mapboxgl, c = inst.cfg, cats = {};
     var list = function (v) { return String(v || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean); };
@@ -341,9 +371,11 @@
       el.classList.toggle('mppcm-nopins', map.getZoom() < lim());
     };
     this.pinVis(true); map.on('zoom', function () { self.pinVis(); });
-    map.on('moveend', function () { declutter(self); }); map.on('resize', function () { declutter(self); });
+    var lastDc = 0;   // while orbiting every frame ends a move: re-check overlaps at most twice a second
+    map.on('moveend', function () { var n = Date.now(); if (!self.orbitRun || n - lastDc > 500) { lastDc = n; declutter(self); } });
+    map.on('resize', function () { declutter(self); });
     if (/[?&]mppc-camera(=|&|$)/.test(location.search)) this.cameraPicker();
-    map.once('load', function () { self.ph.classList.add('mppcm-gone'); });   // not 'idle': falling snow never idles
+    map.once('load', function () { self.ph.classList.add('mppcm-gone'); self.orbitUI(); });   // not 'idle': falling snow never idles
     // Divi tabs/toggles and responsive columns change the size without a window resize
     if ('ResizeObserver' in window) new ResizeObserver(function () { map.resize(); }).observe(el);
     // pause the animated weather and the clock while the map is off-screen or the tab is hidden
@@ -351,16 +383,52 @@
     document.addEventListener('visibilitychange', function () { self.tick(); });
     this.timer = setInterval(function () { self.tick(); }, 60000);
   };
+  /** The Orbit tick box and its slow swing: start -> -10° -> start -> +10° -> start…, eased from rest. */
+  var ORBIT_A = 10, ORBIT_T = 40000, ORBIT_EASE = 6000;
+  Instance.prototype.orbitUI = function () {
+    var self = this, c = this.cfg, map = this.map;
+    if (c.orbit === 'off') return;
+    var lab = document.createElement('label'), box;
+    lab.className = 'mppcm-orbit'; lab.innerHTML = '<input type="checkbox">Orbit';
+    box = this.orbitBox = lab.firstChild;
+    box.checked = (c.orbit === 'on' || (c.orbit === 'auto' && !this.christmasOn() && this.q !== 'low')) && !reducedMotion();
+    this.orbitMid = map.getBearing(); this.orbitPhase = 0;
+    box.onchange = function () {
+      if (box.checked && self.orbitMoved) { self.orbitMid = map.getBearing(); self.orbitPhase = 0; self.orbitMoved = false; }
+      self.orbitStep();
+    };
+    // a visitor moving the map stops the swing (our own jumpTo has no originalEvent); ticking again swings about the new view
+    map.on('movestart', function (e) { if (e.originalEvent) { self.orbitMoved = true; box.checked = false; } });
+    this.el.appendChild(lab);
+    this.orbitStep();
+  };
+  Instance.prototype.orbitStep = function () {
+    var self = this, map = this.map, box = this.orbitBox, last = 0;
+    var on = function () { return box.checked && self.visible && !document.hidden; };
+    if (!box || this.orbitRun || !on()) return;            // off-screen or hidden: paused; tick() resumes it
+    this.orbitRun = true;
+    var frame = function (now) {
+      if (!on()) { if (self.orbitT0 != null) self.orbitPhase = now - self.orbitT0; self.orbitT0 = null; self.orbitRun = false; return; }
+      if (self.orbitT0 == null) self.orbitT0 = now - self.orbitPhase;
+      if (now - last > 30) {                                 // ~30 frames a second is smooth at this speed and halves the GPU work
+        last = now;
+        var t = now - self.orbitT0, e = Math.min(1, t / ORBIT_EASE);
+        map.jumpTo({ bearing: self.orbitMid - ORBIT_A * e * e * (3 - 2 * e) * Math.sin(2 * Math.PI * t / ORBIT_T) });
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  };
   /** ?mppc-camera in the page URL: a box with the current view as a camera setting to copy into the snippet. */
   Instance.prototype.cameraPicker = function () {
-    var map = this.map, el = this.el, box = document.createElement('div');
+    var self = this, map = this.map, el = this.el, box = document.createElement('div');
     box.className = 'mppcm-cam';
     box.innerHTML = '<input readonly aria-label="Camera setting for the snippet"><button type="button">Copy</button>';
     var input = box.firstChild, btn = box.lastChild;
     var show = function () {
       var ce = map.getCenter();
       input.value = "camera: '" + [ce.lng.toFixed(6), ce.lat.toFixed(6), (map.getZoom() - widthZoom(el)).toFixed(2),
-        Math.round(map.getPitch()), Math.round(map.getBearing())].join(',') + "',";
+        Math.round(map.getPitch()), Math.round(self.orbitRun ? self.orbitMid : map.getBearing())].join(',') + "',";
     };
     btn.addEventListener('click', function () {
       input.select();
@@ -408,7 +476,7 @@
     });
     this.refresh();
     this.applyTerrain();
-    pois.then(function (rows) { addPois(self, rows); });
+    pois.then(function (rows) { return placed(self, rows); }).then(function (rows) { addPois(self, rows); });
     this.applyWeather();
   };
   Instance.prototype.refresh = function () {
@@ -479,11 +547,13 @@
       if (this.variant() !== this.shownVariant || this.models().join() !== this.shownModels) this.refresh();
     }
     this.applyWeather();
+    this.orbitStep();
   };
   Instance.prototype.set = function (key, value) {
     this.cfg[key] = parseValue(key, value);
     if (!this.map || !this.styled) return;
-    if (key === 'terrain') { this.terrainOn = onOff(value); this.refresh(); this.applyTerrain(); }
+    if (key === 'orbit') { if (this.orbitBox) { this.orbitBox.checked = value !== 'off'; this.orbitBox.onchange(); } }
+    else if (key === 'terrain') { this.terrainOn = onOff(value); this.refresh(); this.applyTerrain(); }
     else if (key === 'labels' || key === 'theme' || key === 'objects3d') this.applyBasemap(true);
     else if (key === 'pois' || key === 'poisUrl' || key === 'categories' || key === 'hideCategories' || key === 'legend') {
       var self = this, seq = this.poiSeq = (this.poiSeq || 0) + 1;      // only the latest change draws (no doubled pins)
@@ -496,7 +566,7 @@
       if (!onOff(this.cfg.pois)) draw([]);
       else cached('mppcm-pois:' + this.cfg.poisUrl, 5 * 60000, function () {
         return fetch(self.cfg.poisUrl).then(function (r) { return r.text(); }).then(parseCSV);
-      }).then(draw);
+      }).then(function (rows) { return placed(self, rows); }).then(draw);
     }
     else { this.shownModels = null; this.shownPreset = null; this.tick(); }
   };
