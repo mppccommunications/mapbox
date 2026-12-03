@@ -1,6 +1,6 @@
 # MPPC campus map: Divi embed
 
-A single small script (`mppc-map.min.js`, 17.7 kB, **7.3 kB gzipped**, no dependencies) that turns a `<div>` into the 3D
+A single small script (`mppc-map.min.js`, 25 kB, **10 kB gzipped**, no dependencies) that turns a `<div>` into the 3D
 campus map: the refined church models, day/night lighting that follows the sun, Christmas mode, weather, and the points
 from the Google Sheet.
 
@@ -19,7 +19,7 @@ window.MPPC_MAP_CONFIG = {
   christmas: 'auto'                  // …see the snippet for the rest
 };
 </script>
-<script src="https://mppccommunications.github.io/mapbox/embed/mppc-map.min.js" defer></script>
+<script src="https://HOST/embed/mppc-map.min.js" defer></script>
 ```
 
 * **Everyday map:** as shipped (`hideCategories: 'Christmas Eve'`, so those points stay on their own page).
@@ -49,7 +49,8 @@ In the snippet's settings block, or as `data-` attributes on the map's `<div>` (
 | `hideCategories` | (none) | when showing all: leave these out, e.g. `Christmas Eve` on the everyday map page; ignored when `categories` is set |
 | `view` | `auto` | start view: `auto` (fit to the points when `categories` is set, else campus) · `campus` · `points` |
 | `legend` | `auto` | category chips that show/hide points (`auto` = when the sheet has 2+ categories) · `on` · `off` |
-| `labelZoom` | `17.2` | below this zoom the points show as pins only; labels appear on hover / tap (phones start below it) |
+| `orbit` | `auto` | a slow swing 10° each way around the start view (`camera`), eased, one cycle every 40 s, with an **Orbit** tick box at the top left. `auto` = on, except in Christmas mode (the snow is enough), on low-end devices and for visitors who ask for reduced motion (the box starts unticked; they can still tick it). Touching the map stops it; ticking again swings around the new view. Pauses off-screen · `on` · `off` (no swing, no box) |
+| `labelZoom` | `auto` | below this zoom the points are hidden; `auto` = one zoom level below the start view |
 | `buildings` | `main,outreach,cornerstone` | which church models to show |
 | `cedar` | `on` | the columbarium's Deodar Cedar |
 | `labels` | `off` | Mapbox's own place / POI / transit labels |
@@ -59,6 +60,7 @@ In the snippet's settings block, or as `data-` attributes on the map's `<div>` (
 | `shadows` | `auto` | model shadows (`auto` = off for `low`) |
 | `lazy` | `auto` | `auto` = load when scrolled near, but wait for a tap on slow / data-saver connections · `visible` · `click` · `off` |
 | `gestures` | `auto` | `auto` = cooperative (two fingers on phones, Ctrl/⌘ + scroll on desktop, so the page still scrolls) · `full` |
+| `camera` | (none) | start view as `'lng,lat,zoom,pitch,bearing'`, made by the camera picker (below). Its zoom is for a 1080 px wide map; narrower maps zoom out to keep the same framing. Overrides `center`/`zoom`/`pitch`/`bearing` and `view: auto`'s fit to the points |
 | `center`, `zoom`, `pitch`, `bearing` | campus, `auto`, 58, -32 | start view; `zoom: auto` fits the campus to the map's width (portrait phones get pitch 50) |
 | `minZoom`, `maxZoom`, `bounds` | 15, 20.5, campus ± ~700 m | limits (`bounds` = `west,south,east,north`, empty = none) |
 | `navigation`, `fullscreen` | `on` | zoom/compass and fullscreen buttons |
@@ -74,7 +76,7 @@ and these alternatives also work: `latitude`, `longitude` / `lng` / `lon`, `name
 
 | Column | Use |
 |---|---|
-| `Lat`, `Long` | position (required) |
+| `Lat`, `Long` | position. **Leave both empty to place the point by its Title**: it's pinned at the named place whose name appears in the title (the longest match wins, so "Connector Entrance" beats "Connector"). Rows with no coordinates and no matching place are skipped |
 | `Title`, `Description` | label and popup text; line breaks in a description are kept |
 | `Floor` | 0, 1, 2…: raises the label so upper-floor points stand above the ground ones |
 | `PinHeight` | stem height in screen pixels (overrides `Floor`; empty = from `Floor`) |
@@ -82,8 +84,28 @@ and these alternatives also work: `latitude`, `longitude` / `lng` / `lon`, `name
 | `Color` | hex colour of the pin (`#c77a5e`); the legend uses each category's first colour |
 | `Link` | optional `https://` address: adds a "More information" link to the popup |
 | `Show` | optional: `no` hides the row without deleting it |
+| `Priority` | optional: `always` = always drawn, even where it touches another label (others still make room for it; use it for the few points an event page must show). A number ranks rows (lower first) ahead of unnumbered ones; otherwise rows higher in the sheet win |
+
+**How points are drawn.** Rows whose Title matches a building or tree in the named places (below) get a label floating
+just above that roof or crown, at a height taken from the 3D model. Other rows (doors, drives, parking, gardens) get a pin
+with a stem and dot at the ground. When labels would overlap, a point shows or hides whole (label, stem and dot) and
+the higher-ranked row wins; zooming in makes room for more. A label behind a building is dimmed, not hidden.
 
 Text is shown as plain text (no HTML from the sheet), and line breaks in a description are kept.
+
+**Named places** (`assets/places.json`, made by `web/tools/build_places.py` from the models; < 1 kB): Connector, Connector Entrance, Bell Tower, Bell Tower Door, Sanctuary Front Doors (Main Entrance),
+Narthex West Door, Narthex East Door, Oxford Hall Entrance, Porte-Cochere (Parking Entrance), Welcome Center Entrance,
+Short Tower Door, B Building Porch, B Building East Entrance, D Building East Entrance, Christmas Tree, Deodar Cedar,
+plus the sheet's own Sanctuary, Oxford Hall, Welcome Center, Narthex, A–D Building, Outreach Center (+ Lobby),
+Cornerstone House, Columbarium and Circle Drive. Case, accents, hyphens and a leading "The" don't matter. The doors are
+the doorway centres from the model, so an event's entrance markers are just rows like "Narthex West Door" in the
+event's category.
+
+### Picking the start view (camera picker)
+Open any page with the map and add `?mppc-camera` to its address (`…/advent/?mppc-camera`). A box appears over the
+map with the current view as a `camera: '…',` line. Move the map (Ctrl/⌘ + scroll to zoom, right-drag or the compass
+to tilt and turn), press **Copy**, and paste the line over the `camera` line in the snippet. Only you see the box: it
+appears only with `?mppc-camera` in the address.
 
 ### Changing settings live
 `document.querySelector('[data-mppc-map]').mppcMap.set('christmas', 'on')` (also `lighting`, `weather`, `pois`,
@@ -95,7 +117,7 @@ What a visitor downloads (gzipped, as GitHub Pages serves it):
 
 | | When | Size |
 |---|---|---|
-| `mppc-map.min.js` | with the page | 7 kB |
+| `mppc-map.min.js` | with the page | 10 kB |
 | poster | when the map comes near the screen | 26 kB |
 | Mapbox GL JS + CSS (v3.36, Mapbox CDN) | when the map comes near the screen | 425 kB |
 | Manifest | 〃 | 2 kB |
@@ -103,10 +125,11 @@ What a visitor downloads (gzipped, as GitHub Pages serves it):
 | + Christmas (wreaths, tree) | in Christmas mode | ~100 kB |
 | Style, tiles, fonts (Mapbox) | 〃 | varies with zoom, ~1–2 MB |
 | Sheet CSV | 〃 (cached 5 min in the tab) | < 5 kB |
+| Named places (positions + label heights) | with the sheet | < 1 kB |
 
 * **Nothing heavy loads with the page.** Mapbox GL JS (the bulk of the weight) and everything else loads only when the
   map scrolls within 300 px of the screen; slow and data-saver connections get a tap-to-load poster instead. A visitor
-  who never scrolls to the map costs one 7 kB file and no Mapbox map load (map loads are what Mapbox bills).
+  who never scrolls to the map costs one 10 kB file and no Mapbox map load (map loads are what Mapbox bills).
 * **Models trimmed for the web** (`web/tools/build_embed.py`): only the shipped models, the daytime files without the
   stained glass's night-glow texture, textures halved to 1024 px and palette-encoded. Day set ~250 kB gzipped (was ~450).
   Only one set (flat or terrain, day or dusk or night) is ever fetched; the dusk/night set loads when the sun sets.
@@ -118,12 +141,15 @@ What a visitor downloads (gzipped, as GitHub Pages serves it):
   tab is hidden; the lighting clock only runs while visible. `prefers-reduced-motion` turns weather off.
 * Mapbox performance telemetry is off (`performanceMetricsCollection: false`); PapaParse (old embed) is replaced by a
   40-line CSV reader.
+* The orbit adds no downloads (same zoom, so practically no new tiles) but keeps the map drawing while it swings:
+  it runs at ~30 frames a second, only while the map is on screen, and stops at the first touch.
 * Divi tabs/toggles: the map resizes itself when its column changes size (ResizeObserver).
 
 ## Hosting / deployment
 
-1. This folder is `docs/embed/` of `mppccommunications/mapbox`, served by GitHub Pages at https://mppccommunications.github.io/mapbox/embed/
-   (GLBs gzipped, CORS open).
+1. Copy `mppc-map.min.js` and `assets/` (38 files, 6.2 MB on disk, only a fraction is downloaded per visit) to the
+   `mppccommunications/mapbox` repo's `docs/embed/` (GitHub Pages; it already serves GLBs gzipped with CORS). The user
+   has pull-only access there: a fork + pull request, or the comms team.
 2. In the Mapbox account: use the church's public token and restrict it to the church's sites (and the GitHub Pages
    host if a test page lives there).
 3. Paste `divi-snippet.html` (with the church's token) into a Divi Code module on a staging page, check, then publish.
@@ -139,12 +165,7 @@ After changing a generator: rebuild the spike assets (see the project CLAUDE.md)
 main model changed, rebuild the wreaths first (`web/tools/find_doors.py`, see CLAUDE.md). The manifest version is in
 every model URL, so visitors never mix old and new files.
 
-## Preview page
-https://mppccommunications.github.io/mapbox/embed/demo.html — the embed on its own with a settings panel (uses the church's token from
-`docs/mapbox-config-optimized.html`; add `mppccommunications.github.io` to that token's allowed URLs if it is restricted).
-URL parameters become settings, e.g. `demo.html?christmas=on&weather=snow&lighting=night`.
-
-## Local test page (project folder only)
+## Local test page
 `python web/tools/serve.py`, then http://127.0.0.1:8765/embed/ (uses `web/mapbox-token.txt` and Mapbox Standard; URL
 parameters become settings, e.g. `?christmas=on&weather=snow&lighting=night`, `?quality=low`, `?width=375px`,
 `?pois-url=test-pois.csv`; `?full` loads the unminified script). `test-pois.csv` is test data only: don't publish it.
