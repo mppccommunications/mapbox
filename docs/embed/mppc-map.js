@@ -94,8 +94,7 @@
       'white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);max-width:220px;overflow:hidden;text-overflow:ellipsis}' +
       '.mppcm-pin i{width:2px;display:block}.mppcm-pin u{width:9px;height:9px;border-radius:50%;display:block;margin-top:-1px}' +
       '.mppcm-pin:focus-visible b{outline:2px solid #222}' +
-      '.mppcm-nopins .mppcm-pin{visibility:hidden}.mppcm-crowd b{visibility:hidden}' +
-      '.mppcm-pin.mppcm-crowd:hover b,.mppcm-pin.mppcm-crowd:focus-visible b{visibility:visible}' +
+      '.mppcm-nopins .mppcm-pin,.mppcm-pin.mppcm-crowd{visibility:hidden}' +
       '.mppcm-orbit{position:absolute;left:8px;top:8px;z-index:1;display:flex;align-items:center;gap:5px;min-height:30px;padding:0 9px 0 6px;' +
       'background:rgba(255,255,255,.92);border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.25);font-size:12px;font-weight:600;cursor:pointer;user-select:none}' +
       '.mppcm-orbit input{margin:0;cursor:pointer}' +
@@ -242,7 +241,8 @@
     if (c.legend === 'on' || (c.legend === 'auto' && names.length > 1)) legend(inst, names, cats);
     declutter(inst);
   }
-  /** Labels that would overlap an earlier row's label are hidden (pin and dot stay; hover/tap shows it). */
+  /** A point whose label would overlap an earlier row's label is hidden whole (label, line and dot) until zooming in
+   *  makes room: rows higher in the sheet win, so put the most important places first. */
   function declutter(inst) {
     var shown = [];
     inst.markers.forEach(function (m) {
