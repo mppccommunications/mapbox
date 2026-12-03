@@ -559,12 +559,19 @@
       return [ce.lng.toFixed(6), ce.lat.toFixed(6), (map.getZoom() - widthZoom(el)).toFixed(2),
         Math.round(map.getPitch()), Math.round(self.orbitRun ? self.orbitMid : map.getBearing())].join(',');
     };
+    var ground = function () {                                // terrain check: the model's seat vs Mapbox's ground at its anchor
+      if (!self.terrainOn || !map.getLayer('mppcm-main')) return '\nterrain off';
+      var a = self.man.models.main.anchor, g = map.queryTerrainElevation(a, { exaggerated: false });
+      var tr = map.getPaintProperty('mppcm-main', 'model-translation'), fr = map.queryTerrainElevation([-80.82645, 35.19318], { exaggerated: false });
+      return '\nterrain on · seat ' + (tr ? tr[2].toFixed(2) : '?') + ' · ground ' + (g == null ? '?' : g.toFixed(2)) +
+        '\nground at the Sanctuary front ' + (fr == null ? '?' : fr.toFixed(2));
+    };
     var info = function () {
       var r = performance.getEntriesByType('resource'), kb = function (f) { return Math.round(r.filter(f).reduce(function (a, x) { return a + (x.transferSize || 0); }, 0) / 1024); };
       input.value = cam();
       pre.textContent = 'quality ' + self.q + ' · models v' + self.man.version + '\nzoom ' + map.getZoom().toFixed(2) + ' · pitch ' +
         Math.round(map.getPitch()) + ' · bearing ' + Math.round(map.getBearing()) + '\npoints ' + self.points.length +
-        ' · loaded ' + kb(function () { return true; }) + ' kB (models ' + kb(function (x) { return /\.glb/.test(x.name); }) + ' kB)';
+        ' · loaded ' + kb(function () { return true; }) + ' kB (models ' + kb(function (x) { return /\.glb/.test(x.name); }) + ' kB)' + ground();
     };
     [].forEach.call(box.querySelectorAll('select'), function (s) {
       s.addEventListener('change', function () {
@@ -657,6 +664,29 @@
       else if (!pending && tries < 100 && self.terrainOn) { tries = 100; self.placeTimer = setTimeout(place, 3000); }
     };
     place();
+    // Mapbox keeps swapping in sharper or coarser ground as the camera moves (wide, tilted views start the campus on
+    // coarser data): re-seat after each move and whenever new ground tiles arrive, so walls never float or sink
+    if (!this.reseatOn) {
+      this.reseatOn = true;
+      var t0 = 0, again = function () { if (self.terrainOn) self.reseat(); };
+      map.on('moveend', again);
+      map.on('sourcedata', function (e) {
+        if (e.sourceId !== 'mapbox-dem' || !e.tile) return;
+        clearTimeout(t0); t0 = setTimeout(again, 200);
+      });
+    }
+  };
+  Instance.prototype.reseat = function () {
+    var map = this.map, man = this.man;
+    Object.keys(man.models).forEach(function (n) {
+      var id = 'mppcm-' + n, m = man.models[n]; if (!map.getLayer(id)) return;
+      var z = map.queryTerrainElevation(m.anchor, { exaggerated: false }); if (z == null) return;
+      var cur = map.getPaintProperty(id, 'model-translation'), want = z - m.yAnchor;
+      if (map.getPaintProperty(id, 'model-elevation-reference') !== 'sea' || !cur || Math.abs(cur[2] - want) > 0.03) {
+        map.setPaintProperty(id, 'model-elevation-reference', 'sea');
+        map.setPaintProperty(id, 'model-translation', [0, 0, want]);
+      }
+    });
   };
   Instance.prototype.applyBasemap = function (all) {
     var map = this.map, cfg = this.basemapConfig(this.preset()), k;
