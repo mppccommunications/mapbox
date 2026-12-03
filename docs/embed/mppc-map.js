@@ -47,7 +47,7 @@
     terrain: 'auto',               // auto (on for 'high' quality) | on | off
     shadows: 'auto',               // auto (off for 'low' quality) | on | off
     quality: 'auto',               // auto | high | medium | low
-    gestures: 'auto',              // auto (cooperative: two fingers / Ctrl+scroll, so the page still scrolls) | full
+    gestures: 'auto',              // auto (cooperative: two fingers / Ctrl+scroll, so the page still scrolls) | full | none (screensaver)
     lazy: 'auto',                  // auto (click-to-load on slow or data-saver connections, else when scrolled near) | visible | click | off
     poster: BASE + 'assets/poster.webp',  // shown until the map is ready ('' = plain placeholder)
     navigation: 'on', fullscreen: 'on',
@@ -432,7 +432,7 @@
         minZoom: c.minZoom, maxZoom: c.maxZoom, maxBounds: c.bounds || undefined,
         antialias: q === 'high' && dpr < 1.5,                 // MSAA only where it shows: low-DPI desktop screens
         pixelRatio: Math.min(dpr, q === 'low' ? 1.25 : 2),    // phones at 3x render 2x: ~45 % fewer pixels
-        cooperativeGestures: coop, respectPrefersReducedMotion: true,
+        cooperativeGestures: coop, interactive: c.gestures !== 'none', respectPrefersReducedMotion: true,
         performanceMetricsCollection: false, attributionControl: true,
         config: { basemap: this.basemapConfig(this.preset()) }
       });
