@@ -23,7 +23,7 @@
     height: '600px',
     center: [-80.82652, 35.19338], zoom: 'auto', pitch: 58, bearing: -32,  // looking up the lawn at the Sanctuary front;
                                   // zoom auto = the campus fills the frame at any width (18.1 at 1080 px, ~16.6 on a phone)
-    camera: '',                    // 'lng,lat,zoom,pitch,bearing' from the camera picker (add ?mppc-camera to the page URL);
+    camera: '',                    // 'lng,lat,zoom,pitch,bearing' from the admin panel (add ?admin to the page address);
                                   // its zoom is for a 1080 px wide map and narrower maps zoom out to keep the same framing
     minZoom: 15, maxZoom: 20.5,
     bounds: [[-80.8345, 35.1875], [-80.8185, 35.1995]],   // how far visitors can pan ('' = anywhere)
@@ -94,8 +94,12 @@
       '.mppcm-orbit{position:absolute;left:8px;top:8px;z-index:1;display:flex;align-items:center;gap:5px;min-height:30px;padding:0 9px 0 6px;' +
       'background:rgba(255,255,255,.92);border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.25);font-size:12px;font-weight:600;cursor:pointer;user-select:none}' +
       '.mppcm-orbit input{margin:0;cursor:pointer}' +
-      '.mppcm-cam{position:absolute;left:8px;top:46px;z-index:3;display:flex;gap:4px;background:#fff;padding:6px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:calc(100% - 70px)}' +
-      '.mppcm-cam input{font:12px ui-monospace,monospace;width:34em;max-width:100%;min-width:0}.mppcm-cam button{font:inherit;font-weight:600;cursor:pointer}' +
+      '.mppcm-admin{position:absolute;left:8px;top:46px;z-index:3;width:260px;max-width:calc(100% - 70px);max-height:calc(100% - 100px);overflow:auto;' +
+      'background:rgba(255,255,255,.96);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.3);font-size:12px;padding:6px 9px}' +
+      '.mppcm-admin summary{font-weight:700;cursor:pointer}.mppcm-admin label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:3px 0}' +
+      '.mppcm-admin select,.mppcm-admin button,.mppcm-admin input{font:inherit}.mppcm-admin button{font-weight:600;cursor:pointer}' +
+      '.mppcm-row{display:flex;gap:4px;margin:6px 0}.mppcm-row input{flex:1;min-width:0;font:11px ui-monospace,monospace}' +
+      '.mppcm-admin pre{font:11px/1.4 ui-monospace,monospace;margin:6px 0 0;white-space:pre-wrap;color:#444}.mppcm-admin small{color:#777}' +
       '.mppcm-legend{position:absolute;left:8px;bottom:30px;z-index:1;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 90px)}' +
       '.mppcm-legend button{display:flex;align-items:center;gap:5px;font-family:inherit;font-weight:600;font-size:12px;line-height:1;padding:7px 9px;min-height:32px;' +
       'border:0;border-radius:16px;background:rgba(255,255,255,.93);color:#222;box-shadow:0 1px 3px rgba(0,0,0,.3);cursor:pointer}' +
@@ -396,7 +400,11 @@
   Instance.prototype.start = function () {
     if (this.started) return; this.started = true;
     var self = this, c = this.cfg, b = this.ph.querySelector('button');
-    if (!c.token) return this.fail('The map is missing its Mapbox access token.');
+    if (!c.token) {                                         // a settings block with a typo never runs: say so
+      var typo = !window.MPPC_MAP_CONFIG && [].some.call(document.scripts, function (s) { return /MPPC_MAP_CONFIG\s*=/.test(s.textContent); });
+      return this.fail(typo ? 'The map settings have a typo (often a quote inside quotes), so none of them were read. Check the settings block.'
+        : 'The map is missing its Mapbox access token.');
+    }
     b.outerHTML = '<span>Loading the campus map…</span>';
     preconnect();
     var man = fetch(c.assets + 'manifest.json').then(function (r) { if (!r.ok) throw new Error('manifest ' + r.status); return r.json(); });
@@ -451,7 +459,7 @@
     });
     // keep an open popup on top of its label as the camera moves (a raised label shifts against the ground)
     map.on('move', function () { if (self.popupEl && self.popupEl.isOpen()) self.popupEl.setOffset(self.popupOffset()); });
-    if (/[?&]mppc-camera(=|&|$)/.test(location.search)) this.cameraPicker();
+    if (/[?&](admin|mppc-admin|mppc-camera)(=|&|$)/.test(location.search)) map.once('load', function () { self.adminPanel(); });
     map.once('load', function () { self.ph.classList.add('mppcm-gone'); self.orbitUI(); });   // not 'idle': falling snow never idles
     // Divi tabs/toggles and responsive columns change the size without a window resize
     if ('ResizeObserver' in window) new ResizeObserver(function () { map.resize(); }).observe(el);
@@ -515,24 +523,63 @@
     };
     requestAnimationFrame(frame);
   };
-  /** ?mppc-camera in the page URL: a box with the current view as a camera setting to copy into the snippet. */
-  Instance.prototype.cameraPicker = function () {
-    var self = this, map = this.map, el = this.el, box = document.createElement('div');
-    box.className = 'mppcm-cam';
-    box.innerHTML = '<input readonly aria-label="Camera setting for the snippet"><button type="button">Copy</button>';
-    var input = box.firstChild, btn = box.lastChild;
-    var show = function () {
-      var ce = map.getCenter();
-      input.value = "camera: '" + [ce.lng.toFixed(6), ce.lat.toFixed(6), (map.getZoom() - widthZoom(el)).toFixed(2),
-        Math.round(map.getPitch()), Math.round(self.orbitRun ? self.orbitMid : map.getBearing())].join(',') + "',";
+  function copyText(text, btn, label) {
+    var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = label; }, 1500); };
+    var old = function () { var a = document.createElement('textarea'); a.value = text; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); done(); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, old); else old();
+  }
+  /** ?admin in the page address: a panel over the map with live switches, the camera to copy (just the numbers, to go
+   *  between the quotes of camera: '' in the snippet), the settings changed here, and what has loaded. Visitors never
+   *  see it: only that address shows it. */
+  Instance.prototype.adminPanel = function () {
+    var self = this, map = this.map, el = this.el, c = this.cfg, changed = {}, box = document.createElement('div');
+    var on = function (v) { return v ? 'on' : 'off'; };
+    var sel = function (k, label, opts, cur) {
+      return '<label>' + label + '<select data-k="' + k + '">' + opts.map(function (o) {
+        return '<option' + (o === cur ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>';
     };
-    btn.addEventListener('click', function () {
-      input.select();
-      var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); };
-      if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(done, function () { document.execCommand('copy'); done(); });
-      else { document.execCommand('copy'); done(); }
+    box.className = 'mppcm-admin';
+    box.innerHTML = '<details open><summary>Map admin</summary>' +
+      '<div class="mppcm-row"><input readonly aria-label="Camera numbers"><button type="button">Copy camera</button></div>' +
+      sel('lighting', 'Lighting', ['auto', 'dawn', 'day', 'dusk', 'night'], c.lighting) +
+      sel('christmas', 'Christmas', ['auto', 'on', 'off'], c.christmas) +
+      sel('weather', 'Weather', ['auto', 'none', 'snow', 'rain', 'live'], c.weather) +
+      sel('orbit', 'Orbit', ['on', 'off'], on(this.orbitBox && this.orbitBox.checked)) +
+      sel('terrain', 'Terrain', ['on', 'off'], on(this.terrainOn)) +
+      sel('shadows', 'Model shadows', ['on', 'off'], on(this.shadows)) +
+      sel('cedar', 'Cedar', ['on', 'off'], on(onOff(c.cedar))) +
+      sel('pois', 'Points', ['on', 'off'], on(onOff(c.pois))) +
+      sel('labels', 'Mapbox labels', ['on', 'off'], on(onOff(c.labels))) +
+      sel('mapboxBuildings', 'Mapbox 3D buildings*', ['on', 'off'], 'on') +
+      '<pre></pre><div class="mppcm-row"><button type="button">Copy changed settings</button></div>' +
+      '<small>* test only, not a snippet setting</small></details>';
+    var input = box.querySelector('input'), btns = box.querySelectorAll('button'), pre = box.querySelector('pre');
+    var cam = function () {
+      var ce = map.getCenter();
+      return [ce.lng.toFixed(6), ce.lat.toFixed(6), (map.getZoom() - widthZoom(el)).toFixed(2),
+        Math.round(map.getPitch()), Math.round(self.orbitRun ? self.orbitMid : map.getBearing())].join(',');
+    };
+    var info = function () {
+      var r = performance.getEntriesByType('resource'), kb = function (f) { return Math.round(r.filter(f).reduce(function (a, x) { return a + (x.transferSize || 0); }, 0) / 1024); };
+      input.value = cam();
+      pre.textContent = 'quality ' + self.q + ' · models v' + self.man.version + '\nzoom ' + map.getZoom().toFixed(2) + ' · pitch ' +
+        Math.round(map.getPitch()) + ' · bearing ' + Math.round(map.getBearing()) + '\npoints ' + self.points.length +
+        ' · loaded ' + kb(function () { return true; }) + ' kB (models ' + kb(function (x) { return /\.glb/.test(x.name); }) + ' kB)';
+    };
+    [].forEach.call(box.querySelectorAll('select'), function (s) {
+      s.addEventListener('change', function () {
+        var k = s.dataset.k, v = s.value;
+        if (k === 'mapboxBuildings') map.setConfigProperty(self.basemap, 'show3dBuildings', v === 'on');
+        else { changed[k] = v; self.set(k, v); }
+      });
     });
-    el.appendChild(box); map.on('moveend', show); show();
+    btns[0].addEventListener('click', function () { copyText(cam(), btns[0], 'Copy camera'); });
+    btns[1].addEventListener('click', function () {
+      var lines = ["  camera: '" + cam() + "',"];
+      for (var k in changed) lines.push('  ' + k + ": '" + changed[k] + "',");
+      copyText(lines.join('\n'), btns[1], 'Copy changed settings');
+    });
+    el.appendChild(box); map.on('moveend', info); setInterval(function () { if (self.visible) info(); }, 2000); info();
   };
   Instance.prototype.basemapConfig = function (preset) {
     var c = this.cfg, o = { lightPreset: preset, showPlaceLabels: onOff(c.labels), showPointOfInterestLabels: onOff(c.labels),
@@ -648,7 +695,16 @@
   Instance.prototype.set = function (key, value) {
     this.cfg[key] = parseValue(key, value);
     if (!this.map || !this.styled) return;
-    if (key === 'orbit') { if (this.orbitBox) { this.orbitBox.checked = value !== 'off'; this.orbitBox.onchange(); } }
+    if (key === 'orbit') {
+      if (this.orbitBox) { this.orbitBox.checked = value !== 'off'; this.orbitBox.onchange(); }
+      else if (value !== 'off') { this.cfg.orbit = 'on'; this.orbitUI(); }
+    }
+    else if (key === 'shadows') {
+      var map = this.map, sh = this.shadows = onOff(value);
+      Object.keys(this.man.models).forEach(function (n) {
+        if (map.getLayer('mppcm-' + n)) { map.setPaintProperty('mppcm-' + n, 'model-cast-shadows', sh); map.setPaintProperty('mppcm-' + n, 'model-receive-shadows', sh); }
+      });
+    }
     else if (key === 'terrain') { this.terrainOn = onOff(value); this.refresh(); this.applyTerrain(); }
     else if (key === 'labels' || key === 'theme' || key === 'objects3d') this.applyBasemap(true);
     else if (key === 'pois' || key === 'poisUrl' || key === 'categories' || key === 'hideCategories' || key === 'legend') {
