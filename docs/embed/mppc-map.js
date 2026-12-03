@@ -171,7 +171,8 @@
       else f += ch;
     }
     if (f || row.length) { row.push(f); rows.push(row); }
-    var head = (rows.shift() || []).map(function (h) { return h.trim().toLowerCase(); });
+    // headers: case-insensitive, and a note in brackets is ignored ("Priority (Always or Blank)" = priority)
+    var head = (rows.shift() || []).map(function (h) { return h.replace(/\(.*?\)/g, '').trim().toLowerCase(); });
     return rows.filter(function (r) { return r.some(function (v) { return v.trim(); }); }).map(function (r) {
       var o = {}; head.forEach(function (h, k) { o[h] = (r[k] || '').trim(); }); return o;
     });
