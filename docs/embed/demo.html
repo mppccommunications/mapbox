@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPPC campus map: embed preview</title>
+<style>
+  body { margin: 0; font: 16px/1.6 Georgia, serif; color: #222; background: #fff; }
+  header { background: #2b3a4a; color: #fff; padding: 18px 24px; font: 600 20px system-ui, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 0 20px 80px; }
+  .filler { height: 140vh; color: #888; border-bottom: 1px dashed #ccc; display: flex; align-items: flex-end; padding-bottom: 12px; }
+  #tools { position: fixed; right: 10px; bottom: 10px; z-index: 10; background: rgba(255,255,255,.95); font: 13px system-ui, sans-serif;
+           padding: 10px; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,.3); max-width: 280px; }
+  #tools label { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }
+  #tools select { font: inherit; }
+  #perf { white-space: pre; font: 11px ui-monospace, monospace; color: #333; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>Myers Park Presbyterian Church: campus map (embed preview)</header>
+<main>
+  <p>Preview of the Divi embed (add <code>?filler=1</code> to put a screen of text above it and watch it load only when scrolled to). URL parameters set the embed's settings, e.g. <code>?christmas=on&amp;weather=snow&amp;lighting=night</code>. See <a href="README.md">README.md</a>.</p>
+  
+  <h2>Campus map</h2>
+  <div id="slot"></div>
+  <p>Text after the map.</p>
+</main>
+<div id="tools">
+  <b>Live settings</b> (calls <code>el.mppcMap.set</code>)
+  <label>lighting <select data-k="lighting"><option>auto</option><option>dawn</option><option>day</option><option>dusk</option><option>night</option></select></label>
+  <label>christmas <select data-k="christmas"><option>auto</option><option>on</option><option>off</option></select></label>
+  <label>weather <select data-k="weather"><option>auto</option><option>none</option><option>snow</option><option>rain</option><option>live</option></select></label>
+  <label>pois <select data-k="pois"><option>on</option><option>off</option></select></label>
+  <label>terrain <select data-k="terrain"><option>on</option><option>off</option></select></label>
+  <div id="perf"></div>
+</div>
+<script>
+(async () => {
+  const p = new URLSearchParams(location.search), el = document.createElement('div');
+  el.setAttribute('data-mppc-map', '');
+  // the church's public token: ?token=pk... or read from ../mapbox-config-optimized.html (one copy in the repo)
+  if (!p.get('token')) try { el.dataset.token = ((await (await fetch('../mapbox-config-optimized.html')).text()).match(/pk\.[\w.-]+/) || [''])[0]; } catch (e) { }
+  if (p.get('style')) el.dataset.style = p.get('style');
+  if (p.has('debug')) el.dataset.debug = 'on';
+  if (p.has('filler')) document.getElementById('slot').insertAdjacentHTML('beforebegin', '<div class="filler">↓ page content above the map</div>');
+  if (p.has('width')) { el.style.width = p.get('width'); el.style.margin = '0 auto'; }   // emulate a phone column
+  for (const [k, v] of p) if (k !== 'style' && k !== 'width') el.dataset[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
+  document.getElementById('slot').appendChild(el);
+  const s = document.createElement('script'); s.src = p.has('full') ? 'mppc-map.js' : 'mppc-map.min.js'; document.body.appendChild(s);
+  document.querySelectorAll('#tools select').forEach(sel => {
+    if (p.has(sel.dataset.k)) sel.value = p.get(sel.dataset.k);
+    sel.onchange = () => el.mppcMap && el.mppcMap.set(sel.dataset.k, sel.value);
+  });
+  setInterval(() => {   // what this page has downloaded so far
+    const r = performance.getEntriesByType('resource');
+    const sum = (f) => r.filter(f).reduce((a, e) => a + (e.transferSize || 0), 0) / 1024;
+    document.getElementById('perf').textContent =
+      `quality ${el.mppcMap ? el.mppcMap.quality : '(not started)'}\n` +
+      `mapbox js/css  ${sum(e => /mapbox-gl/.test(e.name)).toFixed(0)} kB\n` +
+      `models         ${sum(e => /\.glb/.test(e.name)).toFixed(0)} kB\n` +
+      `tiles/style    ${sum(e => /api\.mapbox\.com\/(v4|styles|models|fonts|raster|3dtiles|map-sessions)|tiles\.mapbox/.test(e.name) && !/mapbox-gl/.test(e.name)).toFixed(0)} kB\n` +
+      `total          ${sum(() => true).toFixed(0)} kB (${r.length} requests)`;
+  }, 1000);
+})();
+</script>
+</body>
+</html>

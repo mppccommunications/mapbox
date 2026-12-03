@@ -1,0 +1,32 @@
+<!-- ===================================================================================================
+     MPPC campus map. Paste this whole block into a Divi "Code" module; nothing else is needed on the page.
+     Use the same block on every page and change only the settings below (the Christmas page just sets
+     categories: 'Christmas Eve'). Lines starting with // are notes and can stay.
+     =================================================================================================== -->
+<div data-mppc-map></div>
+<script>
+window.MPPC_MAP_CONFIG = {
+  token: 'pk.YOUR_PUBLIC_TOKEN',     // the church's Mapbox public token (required)
+  height: '600px',                   // height of the map on the page
+
+  // ---- Points from the Google Sheet --------------------------------------------------------------
+  pois: 'on',                        // 'on' | 'off'
+  categories: '',                    // show ONLY these categories, separated by commas ('' = all of them)
+                                     //   Christmas page: categories: 'Christmas Eve'   (that's the only change)
+  hideCategories: 'Christmas Eve',   // when showing all: leave these out ('' = none); ignored when categories is set
+  legend: 'auto',                    // category buttons to show/hide points: 'auto' (when 2+ categories) | 'on' | 'off'
+  view: 'auto',                      // start view: 'auto' (zooms to the points when categories is set) | 'campus' | 'points'
+
+  // ---- Season, light and weather -----------------------------------------------------------------
+  christmas: 'auto',                 // wreaths + lit tree: 'auto' (Advent to Jan 6) | 'on' | 'off'
+  weather: 'auto',                   // 'auto' (snow in Christmas mode) | 'snow' | 'rain' | 'none' | 'live' (Charlotte now)
+  lighting: 'auto',                  // 'auto' (follows the sun) | 'dawn' | 'day' | 'dusk' | 'night'
+
+  // ---- Usually leave these -----------------------------------------------------------------------
+  quality: 'auto',                   // 'auto' (from the device) | 'high' | 'medium' | 'low'
+  lazy: 'auto',                      // when to load: 'auto' | 'visible' (scrolled near) | 'click' | 'off' (at once)
+  labels: 'off'                      // Mapbox's own street/place labels: 'on' | 'off'
+};
+</script>
+<script src="https://mppccommunications.github.io/mapbox/embed/mppc-map.min.js" defer></script>
+<!-- More settings (camera, buildings, terrain, pin colour…) are listed in README.md. -->
